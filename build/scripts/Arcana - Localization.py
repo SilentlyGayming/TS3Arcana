@@ -8,8 +8,9 @@ from arcana_resources import ROOT, TREES, class_text, file_text
 
 CATALOGS = ROOT / "src" / "Localization"
 NATIVE = CATALOGS / "native.json"
-CLASSIC = CATALOGS / "classic.json"
+CLASSIC = CATALOGS / "MCM_ClassicMagicLOC.json"
 ENGLISH = "en-US"
+ENGLISH_FILE = "en_stringsLOC.json"
 # The game's own language order. The position is the top byte of a table's instance.
 LOCALES = ("en-US", "zh-CN", "zh-TW", "cs-CZ", "da-DK", "nl-NL", "fi-FI", "fr-FR", "de-DE", "el-GR", "hu-HU", "it-IT",
            "ja-JP", "ko-KR", "no-NO", "pl-PL", "pt-PT", "pt-BR", "ru-RU", "es-ES", "es-MX", "sv-SE", "th-TH")
@@ -23,7 +24,7 @@ FAMILIES = (
     ("IngredientCatalog", r'new IngredientRule\("([a-z_]+)"', "Arcana.Ingredient.*.Name"),
     ("EnchantmentCatalog", r'new EnchantmentRecipe\("([a-z_]+)"', "Arcana.Enchantment.*.{Name,Description,Effect}"),
     ("FairyAbilityCatalog", r'new FairyAbility\("([a-z_]+)"', "Arcana.Fairy.Ability.*.{Name,Description,Effect}"),
-    ("GenieAbilities", r'new GenieAbility\("([a-z_]+)"', "Arcana.Ability.*.Effect"),
+    ("GenieAbilities", r'new GenieAbility\("([a-z_]+)"', "Arcana.Ability.*.{Name,Description,Effect}"),
 )
 FIXED = (
     "Arcana.Spell.{charm,curse}_{bladder,hunger,energy,hygiene,fun,social}.{Name,Description}",
@@ -33,6 +34,7 @@ FIXED = (
     "Arcana.Journal.Grimoire.Type.{Household,Inventory}",
     "Arcana.Genie.Blessing.{Fortune,Vitality,Inspiration,Harmony,Protection}.{Name,Description,Effect,Granted}",
     "Arcana.Genie.HeartsDesire.{Fortune,Vitality,Inspiration,Harmony,Protection}.{1,2,3,4}",
+    "Arcana.LifeState.{Name,Description}.{" + ",".join(tree.occult for tree in TREES) + "}",
     "Arcana.Witch.Rank.{Full,Description}.Uninitiated",
     "Arcana.Genie.Rank.{Full,Description}.Dormant",
     "Arcana.Fairy.Rank.{Full,Description}.Budding",
@@ -142,9 +144,24 @@ def unique_pairs(pairs):
     return result
 
 
+def english_entries(sections):
+    # Headings are editor-only. Leaf keys are always full, stable STBL names.
+    if not isinstance(sections, dict) or not sections:
+        raise ValueError("expected a nonempty section")
+    for name, value in sections.items():
+        if name.startswith("##") and name[2:].strip():
+            yield from english_entries(value)
+        else:
+            yield name, value
+
+
 def read_catalog(path):
     try:
         catalog = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
+        if not isinstance(catalog, dict):
+            raise ValueError("expected a JSON object")
+        if path.name == ENGLISH_FILE:
+            catalog = unique_pairs(list(english_entries(catalog)))
         for key, text in catalog.items():
             if not KEY.fullmatch(key) or not isinstance(text, str) or not text.strip() or "\0" in text or text.startswith("@"):
                 raise ValueError(f"{key}: expected an Arcana key with text that does not start with @")
@@ -159,19 +176,21 @@ def read_catalog(path):
 
 
 def catalogs(directory=CATALOGS):
-    english = read_catalog(directory / ENGLISH / "strings.json")
+    english = read_catalog(directory / ENGLISH / ENGLISH_FILE)
     required, formatted = source_keys()
     if required != english.keys():
         raise ValueError(f"{ENGLISH}: missing {sorted(required - english.keys())}, unused {sorted(english.keys() - required)}")
     for key, counts in formatted.items():
         if counts != {len(placeholders(english[key]))}:
             raise ValueError(f"{ENGLISH}: {key} does not match the values the source formats into it")
-    result = {}
+    result = {ENGLISH: english}
     for path in sorted(directory.glob("*/strings.json")):
         locale = path.parent.name
         if locale not in LOCALES:
             raise ValueError(f"{path}: unknown Sims 3 language {locale}")
-        catalog = english if locale == ENGLISH else read_catalog(path)
+        if locale == ENGLISH:
+            raise ValueError(f"{path}: move English entries to {ENGLISH_FILE}")
+        catalog = read_catalog(path)
         for key, text in catalog.items():
             if key not in english or placeholders(text) != placeholders(english[key]):
                 raise ValueError(f"{path}: {key} is not an English key or its placeholders differ")

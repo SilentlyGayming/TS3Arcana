@@ -69,16 +69,13 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class Tree:
-    def __init__(self, source, icons, prefix, id_base, text_prefix, occult, paths=0, blanks=0, ultimate=False):
+    def __init__(self, source, icons, prefix, id_base, text_prefix, occult, paths=0, ultimate=False):
         self.source, self.icons, self.prefix = source, icons, prefix
         self.id_base, self.text_prefix, self.occult = id_base, text_prefix, occult
-        self.paths, self.blanks, self.ultimate = paths, blanks, ultimate
+        self.paths, self.ultimate = paths, ultimate
 
     def catalog(self):
-        if self.source is None:
-            return []
-        text = class_text(ROOT, self.source)
-        return re.findall(r'(?<![A-Za-z])Power\("(\w+)"', text)
+        return re.findall(r'(?<![A-Za-z])Power\("(\w+)"', class_text(ROOT, self.source))
 
     def instance(self, perk):
         return fnv64(self.prefix + perk)
@@ -96,7 +93,6 @@ GENIE = Tree("GenieTree", ROOT / "assets" / "UI" / "Icons" / "Occult" / "Genie" 
              0x53E14000, "Arcana.Genie.Perk.", "Genie", paths=2, ultimate=True)
 FAIRY = Tree("FairyTree", ROOT / "assets" / "UI" / "Icons" / "Occult" / "Fairy" / "Powers", "SupernaturalExpanded.FairyIcon.", 0x53E16000, "Arcana.Fairy.Perk.", "Fairy", paths=4, ultimate=True)
 TREES = (WITCH, GENIE, FAIRY)
-PAGES = TREES
 
 
 def icons(tree=WITCH):

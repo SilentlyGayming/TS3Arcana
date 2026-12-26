@@ -7,11 +7,22 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from arcana_resources import file_text
-from arcana_resources import ROOT as PROJECT, PAGES, icons
+from arcana_resources import ROOT as PROJECT, TREES, icons
+
+ASSET_ROOT = Path(__file__).resolve().parents[2]
+OCCULT_ICONS = ASSET_ROOT / 'assets' / 'UI' / 'Icons' / 'Occult'
+# The life states with Arcana magic and their accent colors. A hybrid uses the first one listed.
+PALETTE = (
+    ('Witch', 0xFF4D63D3),
+    ('Fairy', 0xFF25D7A6),
+    ('Genie', 0xFFF9AD00),
+)
+SPECIES = tuple(name for name, _ in PALETTE)
+# The Witch meter keeps the game's own icon.
+HUD_SPECIES = tuple(name for name in SPECIES if name != 'Witch')
+STATUS_NAMES = tuple(species + kind for species in SPECIES for kind in ('Skill', 'Power'))
 
 # Action menu icons
-ASSET_ROOT = Path(__file__).resolve().parents[2]
-ACTION_SPECIES = ('Witch', 'Fairy', 'Genie')
 SIZE = 32
 
 def action_key(species):
@@ -19,8 +30,8 @@ def action_key(species):
 
 def action_resources():
     result = []
-    for species in ACTION_SPECIES:
-        path = ASSET_ROOT / 'assets/UI/Icons/Occult' / species / 'Menu' / (species + 'Menu.png')
+    for species in SPECIES:
+        path = OCCULT_ICONS / species / 'Menu' / (species + 'Menu.png')
         data = path.read_bytes()
         if data[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack_from('>IIBB', data, 16) != (SIZE, SIZE, 8, 6):
             raise ValueError('Action icon must be a 32px RGBA PNG: ' + species)
@@ -38,8 +49,8 @@ def action_resources():
         result.append((action_key(species), data))
     # Intentional EA FairyHiddenTrait icon overrides, verified in EP7 FullBuild_p15.
     # Keep custom keys as well, for Arcana's explicit menu/queue icons.
-    fairy_menu = ASSET_ROOT / 'assets/UI/Icons/Occult/Fairy/Menu/FairyMenu.png'
-    fairy_large = ASSET_ROOT / 'assets/UI/Icons/Occult/Fairy/Lifestate/FairyLifestate.png'
+    fairy_menu = OCCULT_ICONS / 'Fairy' / 'Menu' / 'FairyMenu.png'
+    fairy_large = OCCULT_ICONS / 'Fairy' / 'Lifestate' / 'FairyLifestate.png'
     for name, path in (('trait_Fairy_s', fairy_menu), ('trait_Fairy', fairy_large)):
         data = path.read_bytes()
         if not data.startswith(b'\x89PNG\r\n\x1a\n'):
@@ -49,22 +60,6 @@ def action_resources():
 
 
 # HUD and life state icons
-NAMES = ('Fairy', 'Ghost', 'Genie', 'Mermaid', 'Vampire', 'Werewolf')
-STATUS_SPECIES = ('Witch', 'Fairy', 'Vampire', 'Werewolf', 'Genie', 'Mermaid')
-STATUS_ICONS = tuple((species, kind) for species in STATUS_SPECIES for kind in ('Skill', 'Power'))
-STATUS_NAMES = tuple(species + kind for species, kind in STATUS_ICONS)
-OCCULT_ICONS = ASSET_ROOT / 'assets' / 'UI' / 'Icons' / 'Occult'
-HUD_FILES = {name: ('Vampire.png' if name == 'Vampire' else name + 'HUD.png') for name in NAMES}
-PALETTE = (
-    ('Witch',    0xFF4D63D3),
-    ('Fairy',    0xFF25D7A6),
-    ('Vampire',  0xFF6629C6),
-    ('Werewolf', 0xFFEC2233),
-    ('Genie',    0xFFF9AD00),
-    ('Mermaid',  0xFF0098DF),
-    ('Ghost',    0xFF2CE0ED),
-)
-
 BAR_TRACK = 0xFF263158
 BAR_SATURATION = 0.70
 BAR_HUE = {'Witch': 250.0}
@@ -110,8 +105,6 @@ BAR_TINTS = tuple((name, bar_tint(name, color)) for name, color in PALETTE)
 
 IMAGE = 0x2F7D0004
 LIFE_ART_SIZE = 128
-LIFE_ART = tuple((name, OCCULT_ICONS / name / 'Lifestate' / (name + 'Lifestate.png')) for name, _ in PALETTE)
-GENERATED = ASSET_ROOT / 'build' / 'output' / 'generated' / 'OccultAssetData.g.cs'
 
 
 def hud_key(name):
@@ -135,9 +128,6 @@ def validate_life_art(data, species):
     if zlib.crc32(data[12:29]) & 0xffffffff != struct.unpack_from('>I', data, 29)[0]:
         raise ValueError('Life State art IHDR CRC mismatch: ' + species)
 
-
-def present_life_art():
-    return [species for species, path in LIFE_ART if path.is_file()]
 
 def validate_png(data):
     if data[:8] != b'\x89PNG\r\n\x1a\n':
@@ -176,37 +166,39 @@ def validate_png(data):
         raise ValueError('Invalid HUD PNG pixel data length')
 
 
+def unique(resources):
+    if len({key for key, _ in resources}) != len(resources):
+        raise ValueError('Interface icon key collision')
+    return resources
+
+
 def hud_resources():
     result = []
-    for name in NAMES:
-        data = (OCCULT_ICONS / name / 'HUD' / HUD_FILES[name]).read_bytes()
+    for species in HUD_SPECIES:
+        data = (OCCULT_ICONS / species / 'HUD' / (species + 'HUD.png')).read_bytes()
         validate_png(data)
-        result.append((hud_key(name), data))
-    if len({k for k, _ in result}) != len(NAMES):
-        raise ValueError('HUD icon key collision')
-    return result
+        result.append((hud_key(species), data))
+    return unique(result)
 
 
 def status_resources():
     result = []
-    for species, kind in STATUS_ICONS:
-        name = species + kind
-        data = (OCCULT_ICONS / species / 'Skills' / (name + '.png')).read_bytes()
-        if data[:8] != b'\x89PNG\r\n\x1a\n':
-            raise ValueError('Status icon is not PNG: ' + name)
-        result.append((status_key(name), data))
-    if len({key for key, _ in result}) != len(STATUS_NAMES):
-        raise ValueError('Status icon key collision')
-    return result
+    for species in SPECIES:
+        for kind in ('Skill', 'Power'):
+            data = (OCCULT_ICONS / species / 'Skills' / (species + kind + '.png')).read_bytes()
+            if data[:8] != b'\x89PNG\r\n\x1a\n':
+                raise ValueError('Status icon is not PNG: ' + species + kind)
+            result.append((status_key(species + kind), data))
+    return unique(result)
+
 
 def life_state_resources():
     result = []
-    for species, path in LIFE_ART:
-        if path.is_file():
-            data = path.read_bytes()
-            validate_life_art(data, species)
-            result.append((life_art_key(species), data))
-    return result
+    for species in SPECIES:
+        data = (OCCULT_ICONS / species / 'Lifestate' / (species + 'Lifestate.png')).read_bytes()
+        validate_life_art(data, species)
+        result.append((life_art_key(species), data))
+    return unique(result)
 
 
 def source():
@@ -220,12 +212,9 @@ def source():
         '{',
         '    internal static class OccultAssetData',
         '    {',
-        '        internal const OccultTypes SupportedTypes =',
-        '            ' + ' | '.join('OccultTypes.' + name for name, _ in PALETTE) + ';',
-        '',
         '        private static readonly OccultTypes[] Order =',
         '        {',
-        '            ' + ', '.join('OccultTypes.'+name for name, _ in PALETTE),
+        '            ' + ', '.join('OccultTypes.' + name for name in SPECIES),
         '        };',
         '',
         '        private static readonly uint[] Accents =',
@@ -264,31 +253,26 @@ def source():
         '        }',
         '',
     ]
-    for name in NAMES:
+    for name in HUD_SPECIES:
         rows.append('        internal const ulong %s = 0x%016Xul;' % (name, hud_key(name).instance))
     for name in STATUS_NAMES:
         rows.append('        internal const ulong %sStatus = 0x%016Xul;' % (name, status_key(name).instance))
-    for species in ACTION_SPECIES:
+    for species in SPECIES:
         rows.append('        internal const ulong %sActionIcon = 0x%016Xul;' % (species, action_key(species).instance))
-    present = present_life_art()
-    for species in present:
         rows.append('        internal const ulong %sLifeStateArt = 0x%016Xul;' % (species, life_art_key(species).instance))
     rows += [
         '',
 
         '        internal static ulong LifeStateArt(OccultTypes type)',
         '        {',
+        '            switch (type)',
+        '            {',
     ]
-    if present:
-        rows.append('            switch (type)')
-        rows.append('            {')
-        for species in present:
-            rows.append('                case OccultTypes.%s: return %sLifeStateArt;' % (species, species))
-        rows.append('                default: return 0ul;')
-        rows.append('            }')
-    else:
-        rows.append('            return 0ul;')
+    for species in SPECIES:
+        rows.append('                case OccultTypes.%s: return %sLifeStateArt;' % (species, species))
     rows += [
+        '                default: return 0ul;',
+        '            }',
         '        }',
         '',
         '        internal static ulong StatusIcon(OccultTypes type, bool power)',
@@ -296,7 +280,7 @@ def source():
         '            switch (type)',
         '            {',
     ]
-    for species in STATUS_SPECIES:
+    for species in SPECIES:
         rows.append('                case OccultTypes.%s: return power ? %sPowerStatus : %sSkillStatus;' % (species, species, species))
     rows += [
         '                default: return 0ul;',
@@ -308,7 +292,7 @@ def source():
         '            switch (type)',
         '            {',
     ]
-    for name in NAMES:
+    for name in HUD_SPECIES:
         rows.append('                case OccultTypes.%s: key = new ResourceKey(%s, 0x2F7D0004, 0); return true;' % (name, name))
     rows += [
         '                default: key = default(ResourceKey); return false;',
@@ -321,15 +305,12 @@ def source():
     return '\n'.join(rows)
 
 
-def generate_hud_keys(destination=GENERATED):
+def generate_hud_keys(destination):
+    if {tree.occult for tree in TREES} != set(SPECIES):
+        raise ValueError('Every occult needs an accent color and a perk tree')
     hud_resources()
     status_resources()
     life_state_resources()
-    for species, path in LIFE_ART:
-        if not path.is_file():
-            print('NOTE: %s Life State art not found (%s); the Journal keeps its small icon.' % (species, path.relative_to(ASSET_ROOT)))
-    if len({name for name, _ in PALETTE}) != len(PALETTE) or len(PALETTE) != 7:
-        raise ValueError('Duplicate or missing palette entries')
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(source().encode('utf-8'))
 
@@ -1401,7 +1382,7 @@ def overview_controls():
 def dialog():
     root = control("Dialog", "0x0f0b8b73", ROOT, "0x0000200e",
                    export=1, area="0,0,896,546", fill="0x00000000")
-    pages = [tree_controls(tree) for tree in PAGES]
+    pages = [tree_controls(tree) for tree in TREES]
     front = [control for page in pages for control in page[0]]
     middle = [control for page in pages for control in page[1]]
     back = [control for page in pages for control in page[2]]

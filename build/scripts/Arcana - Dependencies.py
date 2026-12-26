@@ -213,7 +213,7 @@ def require_genie_contract(gameplay_types):
     bindings = [(genie, "get_MagicPoints", ""), ("Sims3.Gameplay.Actors.Sim", "PlaySoloAnimation", ""),
                 ("Sims3.Gameplay.Interactions.InteractionInstance", "get_SelectedObjects set_SelectedObjects", "")]
     bindings += [(genie + "/" + name, "", "Singleton")
-                 for name in ("CleanSim", "SummonFood", "EnchantHouse", "RemoveSim", "EnsorcelInteraction", "ReleaseSim")]
+                 for name in ("CleanSim", "SummonFood", "EnchantHouse", "RemoveSim", "EnsorcelInteraction", "ReleaseSim", "GoMakeWish")]
     bindings += [(genie + "/RemoveSim", "", "kLTRHitFromRemoving"),
                  ("Sims3.Gameplay.ActorSystems.BuffInstance", "get_TimeoutCount set_TimeoutCount", ""),
                  ("Sims3.Gameplay.ActorSystems.BuffNames", "", "Ensorcelled"),

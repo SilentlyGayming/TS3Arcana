@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ModConfiguration SchemaVersion="1" ID="SilentlyGayming.Arcana" Name="Arcana &#8212; An Occult Overhaul" Version="0.9.12.0"
+<ModConfiguration SchemaVersion="1" ID="SilentlyGayming.Arcana" Name="Arcana - An Occult Overhaul" Version="1.0"
                   Description="A comprehensive Occult overhaul created by SilentlyGayming.">
   <Tab ID="General" Name="General" NameKey="Arcana.Settings.Category.General">
     <Category Name="General" NameKey="Arcana.Settings.Category.General">

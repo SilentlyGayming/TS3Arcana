@@ -39,7 +39,12 @@ ASSEMBLY_KEY = Key(S3SA, 0, fnv64(ASSEMBLY))
 TUNING_KEY = Key(XML, 0, fnv64(BOOTSTRAP))
 MCM_ID = "SilentlyGayming.Arcana"
 MCM_KEY = Key(XML, 0x004D434D, fnv64(MCM_ID))
-TUNING = Path(__file__).resolve().parents[2] / "src" / "Core" / "JournalBootstrap.xml"
+TUNING = PROJECT / "src" / "Core" / "ArcanaBootstrap.xml"
+# Developer types, commands and recording hooks. None of them may reach the public package.
+DEVELOPER_NAMES = ("EnchantmentIngredientCheat", "EnchantmentTrinketCheat", "TrinketCatalogData", "GrimoireDiagnostics",
+                   "EnchantTrace", "DebugVisit", "DebugDismiss", "DebugStatus", "ArcanaEvents", "IArcanaRecorder", "ILinkRecorder",
+                   "ReapingProbe", "TracePayment", "InvokeOptionalDeveloper", "RegisterFromArcana", "StopFromArcana",
+                   "ArcanaDiagnostics", "ArcanaVisitorsDev")
 
 
 def validate_dll(data):
@@ -66,6 +71,14 @@ def validate_dll(data):
     version = data[metadata + 16:metadata + 16 + version_length].rstrip(b"\0")
     if version != b"v2.0.50727":
         raise ValueError("Expected CLR v2 metadata. Compile against the Sims 3 mscorlib.")
+
+
+def validate_release(data):
+    # Type and member names are stored as UTF-8 in the DLL, text in the code as UTF-16.
+    found = [name for name in DEVELOPER_NAMES if name.encode() in data or name.encode("utf-16le") in data]
+    if found:
+        raise ValueError("Development commands or diagnostics found in the release DLL: " + ", ".join(found)
+                         + ". Rebuild from release sources.")
 
 
 def validate_tuning(tuning):
@@ -145,9 +158,7 @@ def package(dll_path, package_path):
     dll = Path(dll_path).read_bytes()
     tuning = TUNING.read_bytes()
     validate_dll(dll)
-    if any(name in dll for name in (b"EnchantmentIngredientCheat", b"EnchantmentTrinketCheat", b"TrinketCatalogData",
-                                    b"GrimoireDiagnostics", b"EnchantTrace", b"DebugVisit", b"DebugDismiss", b"DebugStatus")):
-        raise ValueError("Development commands or diagnostics found in the release DLL. Rebuild from release sources.")
+    validate_release(dll)
     validate_tuning(tuning)
     resources = [(ASSEMBLY_KEY, script_resource(dll)), (TUNING_KEY, tuning),
                  (MCM_KEY, (PROJECT / "assets" / "MCM" / f"{MCM_ID}.mcm.xml").read_bytes())] + content_resources()
@@ -216,7 +227,7 @@ def build(args):
             if hashlib.sha256(data).hexdigest() != hashes[name]:
                 raise ValueError(f"{paths[name]} changed while preparing the build. Run the build again.")
             (ref_dir / name).write_bytes(data)
-        hud_keys = Path("Shared/OccultAssetData.g.cs")
+        hud_keys = Path("Shared/ARCOccultAssetData.g.cs")
         generate_hud_keys(staging / hud_keys)
         sources[hud_keys] = staging / hud_keys
 

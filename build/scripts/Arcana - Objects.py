@@ -8,7 +8,7 @@ from arcana_resources import ROOT
 
 # Magic Table catalog
 CATALOG_KEY = Key(0x319E4F1D, 0x70000000, 0x000000000098D726)
-CATALOG = ROOT / "assets" / "Catalog" / "AlchemyStation" / "AlchemyStation.catalog"
+CATALOG = ROOT / "assets" / "Objects" / "AlchemyStation" / "AlchemyStation.catalog"
 
 
 def station_resources():
