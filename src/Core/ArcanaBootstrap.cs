@@ -4,7 +4,7 @@ using System.Reflection;
 [assembly: Tunable]
 [assembly: PersistableStatic]
 [assembly: AssemblyVersion("0.9.0.0")]
-[assembly: AssemblyFileVersion("0.9.11.4")]
+[assembly: AssemblyFileVersion("0.9.12.0")]
 
 namespace Arcana
 {
@@ -36,23 +36,24 @@ namespace Arcana
         [Persistable(false)] private static string loadedWorld;
         [Persistable(false)] private static bool loadPending;
         private static readonly Dictionary<string, bool> reportedOperations = new Dictionary<string, bool>();
+        private static int logs;
 
         static JournalBootstrap()
         {
             DeathManagement.Install();
             AccuracySources.Register(OccultTypes.Witch, CasterAttributes.ReadAccuracy);
-            AttributeSources.Register(OccultTypes.Witch, JournalText.Get("Arcana.Journal.Overview.Attributes.PowerRegeneration"),
+            AttributeSources.Register(OccultTypes.Witch, AttributeSources.RegenerationKey,
                 CasterAttributes.ReadRegeneration);
-            AttributeSources.Register(OccultTypes.Witch, JournalText.Get("Arcana.Journal.Overview.Attributes.SpellCost"),
+            AttributeSources.Register(OccultTypes.Witch, "Arcana.Journal.Overview.Attributes.SpellCost",
                 CasterAttributes.ReadSpellCost);
             foreach (OccultTypes innate in new OccultTypes[] { OccultTypes.Fairy, OccultTypes.Genie })
             {
                 AccuracySources.Register(innate, CasterAttributes.ReadAccuracy);
-                AttributeSources.Register(innate, JournalText.Get("Arcana.Journal.Overview.Attributes.PowerRegeneration"),
+                AttributeSources.Register(innate, AttributeSources.RegenerationKey,
                     CasterAttributes.ReadInnateRegeneration);
-                AttributeSources.Register(innate, JournalText.Get("Arcana.Journal.Overview.Attributes.SpellCost"), CasterAttributes.ReadSpellCost);
+                AttributeSources.Register(innate, "Arcana.Journal.Overview.Attributes.SpellCost", CasterAttributes.ReadSpellCost);
             }
-            AttributeSources.Register(OccultTypes.Genie, JournalText.Get("Arcana.Journal.Overview.Attributes.BacklashChance"),
+            AttributeSources.Register(OccultTypes.Genie, "Arcana.Journal.Overview.Attributes.BacklashChance",
                 CasterAttributes.ReadBacklash);
             World.OnWorldLoadFinishedEventHandler += OnWorldLoaded;
             World.OnWorldLoadStartedEventHandler += OnWorldStarting;
@@ -66,6 +67,7 @@ namespace Arcana
             EnchantedGrove.ForgetAll();
             OnWorldExiting(sender, args);
             reportedOperations.Clear();
+            logs = 0;
             foreach (PerkProgressSource source in PerkProgressSource.All) source.ResetThresholds();
             try
             {
@@ -109,8 +111,7 @@ namespace Arcana
             try { ArcanaSettingsAccess.Start(); }
             catch (ResetException) { ArcanaSettingsAccess.Stop(); throw; }
             catch (Exception error) { ArcanaSettingsAccess.Stop(); Report("Starting Arcana settings", error); }
-            try { OccultPieMenu.Start(); }
-            catch (Exception error) { ReportOnce("Starting occult menu icons", error); }
+            TryRun("Starting occult menu icons", OccultPieMenu.Start);
             try { WishState.Start(); }
             catch (ResetException) { throw; }
             catch (Exception error) { Report("Starting Genie wishes", error); }
@@ -130,6 +131,7 @@ namespace Arcana
                 MagicLifecycle.Stop();
                 Report("Starting Witch gameplay", error);
             }
+            TryRun("Updating moodlet names", MoodletNames.Refresh);
             meter.RefreshNow();
             meter.Refresh();
         }
@@ -196,16 +198,17 @@ namespace Arcana
             worldReady = false;
             PerkLedger.WorldReady = false;
             generation++;
-            DeathManagement.Stop();
-            ArcanaSettingsAccess.Stop();
-            ArcanaCheats.Stop();
-            SupernaturalVisitors.Suspend();
-            OccultPieMenu.Stop();
-            LampRetreat.ReleaseAll();
-            WishAging.Clear();
-            WishState.Stop();
-            MagicLifecycle.Stop();
-            UiAnimationClock.Shutdown();
+            // Each system stops on its own, so one failure cannot leave the others running into the next world.
+            TryRun("Stopping death handling", DeathManagement.Stop);
+            TryRun("Stopping Arcana settings", ArcanaSettingsAccess.Stop);
+            TryRun("Stopping cheats", ArcanaCheats.Stop);
+            TryRun("Stopping visitors", SupernaturalVisitors.Suspend);
+            TryRun("Stopping occult menu icons", OccultPieMenu.Stop);
+            TryRun("Releasing resting Genies", LampRetreat.ReleaseAll);
+            TryRun("Clearing age wishes", WishAging.Clear);
+            TryRun("Stopping Genie wishes", WishState.Stop);
+            TryRun("Stopping magic", MagicLifecycle.Stop);
+            TryRun("Stopping Journal animation", UiAnimationClock.Shutdown);
             Close(window);
             if (meter != null)
             {
@@ -220,6 +223,10 @@ namespace Arcana
                 try
                 {
                     old.Dispose();
+                }
+                catch (ResetException)
+                {
+                    throw;
                 }
                 catch (Exception error)
                 {
@@ -243,7 +250,6 @@ namespace Arcana
                     catch (ResetException) { throw; }
                     catch (Exception error)
                     {
-                        if (!ArcanaEvents.On) return;
                         MethodInfo method = action.Method;
                         string owner = method.DeclaringType == null ? "unknown" : method.DeclaringType.FullName;
                         ReportOnce("Deferred callback: " + owner + "." + method.Name, error);
@@ -259,19 +265,26 @@ namespace Arcana
             catch (Exception error) { ReportOnce(operation, error); }
         }
 
-        // Routine failures go only to an active recorder.
+        private const int MostLogs = 20;
+
+        // A thrown error is logged once. A refusal that was only described, never thrown, goes to an active recorder alone.
         internal static void ReportOnce(string operation, Exception error)
         {
-            if (!ArcanaEvents.On || reportedOperations.ContainsKey(operation)) return;
-            reportedOperations[operation] = true;
-            ArcanaEvents.Write("error", "report", 0L, "operation", operation, "error", error.GetType().Name, "message", error.Message);
+            Record(operation, error, error.StackTrace != null);
         }
 
         internal static void Report(string operation, Exception error)
         {
-            if (reportedOperations.ContainsKey(operation)) return;
-            if (ArcanaEvents.On) ReportOnce(operation, error);
-            else reportedOperations[operation] = true;
+            Record(operation, error, true);
+        }
+
+        private static void Record(string operation, Exception error, bool log)
+        {
+            if ((!log && !ArcanaEvents.On) || reportedOperations.ContainsKey(operation)) return;
+            reportedOperations[operation] = true;
+            ArcanaEvents.Write("error", "report", 0L, "operation", operation, "error", error.GetType().Name, "message", error.Message);
+            if (!log || logs >= MostLogs) return;
+            logs++;
             WriteLog("<Operation>" + Escape(operation) + "</Operation><Exception>"
                 + Escape(error.ToString()) + "</Exception>");
         }

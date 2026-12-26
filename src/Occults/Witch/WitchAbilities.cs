@@ -26,13 +26,17 @@ namespace Arcana
             Sim actor = identity == null || identity.Description == null ? null : identity.Description.CreatedSim;
             if (CastingContext.IsWitch(actor))
             {
-                bool evil = actor.TraitManager != null && actor.TraitManager.HasElement(TraitNames.Evil);
-                entries.Add(new GrimoireEntry(AppleId,
-                    JournalText.Get(evil ? "Arcana.Ability.ConjurePoisonedApple.Name" : "Arcana.Ability.ConjureApple.Name"),
-                    "I", 0, SpellCatalog.ConjureAppleCost, JournalText.Get(evil
-                        ? "Arcana.Ability.ConjurePoisonedApple.Description" : "Arcana.Ability.ConjureApple.Description")));
+                string key = AppleKey(actor);
+                entries.Add(new GrimoireEntry(AppleId, JournalText.Get(key + ".Name"), "I", 0, SpellCatalog.ConjureAppleCost,
+                    JournalText.Get(key + ".Description")));
             }
             return entries;
+        }
+
+        internal static string AppleKey(Sim actor)
+        {
+            bool evil = actor != null && actor.TraitManager != null && actor.TraitManager.HasElement(TraitNames.Evil);
+            return "Arcana.Ability." + (evil ? "ConjurePoisonedApple" : "ConjureApple");
         }
     }
 
@@ -107,8 +111,7 @@ namespace Arcana
 
             public override string GetInteractionName(ref InteractionInstanceParameters parameters)
             {
-                InteractionInstanceParameters original = parameters.CloneForNewInteraction(Spell.Stock);
-                return Spell.Stock.GetInteractionName(ref original);
+                return NativeWrapperPairs.Name(Spell.Stock, ref parameters);
             }
 
             public override string[] GetPath(bool female)

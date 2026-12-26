@@ -630,7 +630,6 @@ namespace Arcana
     {
         private const BindingFlags StaticFields = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         private const string UpgradeClass = "MagicallyUpgrade";
-        internal static readonly MethodInfo CloneMethod = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo ActualValue = typeof(CommodityChange).GetField("mActualValue", BindingFlags.Instance | BindingFlags.Public);
         private static readonly Dictionary<string, FieldInfo> nativeCosts = new Dictionary<string, FieldInfo>();
         private static readonly Dictionary<ulong, WeakReference> charged = new Dictionary<ulong, WeakReference>();
@@ -810,7 +809,7 @@ namespace Arcana
                     outputs.Add(output);
                     continue;
                 }
-                CommodityChange copy = (CommodityChange)CloneMethod.Invoke(output, null);
+                CommodityChange copy = NativeReflection.Clone(output);
                 ActualValue.SetValue(copy, output.mActualValue < 0f ? -fatigue : fatigue);
                 outputs.Add(copy);
                 found = true;
@@ -819,8 +818,8 @@ namespace Arcana
             {
                 return;
             }
-            InteractionTuning tuningCopy = (InteractionTuning)CloneMethod.Invoke(tuning, null);
-            Tradeoff tradeoff = (Tradeoff)CloneMethod.Invoke(tuning.mTradeoff, null);
+            InteractionTuning tuningCopy = NativeReflection.Clone(tuning);
+            Tradeoff tradeoff = NativeReflection.Clone(tuning.mTradeoff);
             tradeoff.mOutputs = outputs;
             tuningCopy.mTradeoff = tradeoff;
             instance.InteractionObjectPair = new KnowledgePair(pair.InteractionDefinition, pair.Target, tuningCopy);

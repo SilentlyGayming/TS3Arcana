@@ -7,6 +7,12 @@
 *.dll
 *.package
 *.pdb
+*.zip
+
+# Logs and temporary files
+*.log
+*.tmp
+ScriptError_*.xml
 
 # Python bytecode
 __pycache__/
@@ -14,4 +20,7 @@ __pycache__/
 
 # Local editor state
 /.vs/
+/.vscode/
+.DS_Store
+Thumbs.db
 *.user

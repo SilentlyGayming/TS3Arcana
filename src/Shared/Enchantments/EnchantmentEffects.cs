@@ -1469,7 +1469,7 @@ namespace Arcana
         public sealed class Definition : InteractionDefinition<Sim, Sim, LookingLivelyReaction>
         {
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair)
-            { return JournalText.Get("Arcana.Enchant.LookingLivelyReaction"); }
+            { return EnchantmentText.Name("inventory_looking_lively"); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             { return actor == target && actor != null && actor.SimDescription != null && actor.SimDescription.IsGhost; }
         }

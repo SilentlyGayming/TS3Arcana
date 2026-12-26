@@ -1,260 +1,233 @@
-"""Arcana build: localization responsibilities."""
+"""Arcana build: string catalogs and the game's string tables."""
 import json
 import re
 import struct
+from itertools import product
 from arcana_packaging import Key, STBL, fnv64
-from arcana_resources import ROOT, TREES, WITCH, GENIE, FAIRY
-from arcana_resources import class_text, file_text
+from arcana_resources import ROOT, TREES, class_text, file_text
 
-# String catalogs and C# fallback
-CATALOG_DIR = ROOT / "src" / "Localization"
-GENERATED = ROOT / "build" / "output" / "generated" / "ArcanaEnglish.g.cs"
+CATALOGS = ROOT / "src" / "Localization"
+NATIVE = CATALOGS / "native.json"
+CLASSIC = CATALOGS / "classic.json"
 ENGLISH = "en-US"
-LOCALE_IDS = {locale: index for index, locale in enumerate((
-    "en-US", "zh-CN", "zh-TW", "cs-CZ", "da-DK", "nl-NL", "fi-FI", "fr-FR",
-    "de-DE", "el-GR", "hu-HU", "it-IT", "ja-JP", "ko-KR", "no-NO", "pl-PL",
-    "pt-PT", "pt-BR", "ru-RU", "es-ES", "es-MX", "sv-SE", "th-TH",
-))}
+# The game's own language order. The position is the top byte of a table's instance.
+LOCALES = ("en-US", "zh-CN", "zh-TW", "cs-CZ", "da-DK", "nl-NL", "fi-FI", "fr-FR", "de-DE", "el-GR", "hu-HU", "it-IT",
+           "ja-JP", "ko-KR", "no-NO", "pl-PL", "pt-PT", "pt-BR", "ru-RU", "es-ES", "es-MX", "sv-SE", "th-TH")
+# The game reads a second language for these five only: es-ES after es-MX, and English after the others.
+GAME_FALLBACK = ("zh-CN", "zh-TW", "ja-JP", "ko-KR", "es-MX")
 TABLE_FAMILY = fnv64("Arcana.Localization.Strings") & 0x00FFFFFFFFFFFFFF
-PERK_PREFIXES = tuple(tree.text_prefix for tree in TREES)
-EXPECTED_TREES = {WITCH.source: (17, 23), GENIE.source: (15, 19), FAIRY.source: (27, 33)}
-NATIVE_BUFF_PREFIX = "Gameplay/Excel/buffs/BuffList:"
-NATIVE_BUFF_KEYS = ("Arcana.Witch.Fizzle.Name", "Arcana.Witch.Fizzle.Description",
-                    "Arcana.Genie.Exhaustion.Name", "Arcana.Genie.Exhaustion.Description",
-                    "Arcana.Ability.genie_lamp.Name", "Arcana.Ability.genie_lamp.Description") + tuple(
-    "Arcana.Genie.WishBuff." + name + "." + field
-    for name in ("Beauty", "Career", "Joy", "Love", "GoneWrong") + tuple(re.findall(r'Outcome\("(\w+)"', class_text(ROOT, "GenieOutcomeBuffs"))) for field in ("Name", "Description")) + tuple(
-    "Arcana.Fairy.Moodlet." + name + "." + field
-    for name in re.findall(r'Moodlet\("(\w+)"', class_text(ROOT, "FairyMoodlets")) for field in ("Name", "Description"))
-# Catalog text the game reads by its own key (from the Grimoire's COBJ), mirrored from Arcana's catalog.
-NATIVE_CATALOG_KEYS = {"CatalogObjects/Name:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Name",
-                       "CatalogObjects/Description:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Description"}
+
+# Keys the source builds from an ID: the type listing the IDs, how one appears there, and its keys.
+FAMILIES = (
+    ("SpellCatalog", r'Add\(entries, "([a-z_]+)"', "Arcana.Spell.*.{Name,Description}"),
+    ("IngredientCatalog", r'new IngredientRule\("([a-z_]+)"', "Arcana.Ingredient.*.Name"),
+    ("EnchantmentCatalog", r'new EnchantmentRecipe\("([a-z_]+)"', "Arcana.Enchantment.*.{Name,Description,Effect}"),
+    ("FairyAbilityCatalog", r'new FairyAbility\("([a-z_]+)"', "Arcana.Fairy.Ability.*.{Name,Description,Effect}"),
+    ("GenieAbilities", r'new GenieAbility\("([a-z_]+)"', "Arcana.Ability.*.Effect"),
+)
+FIXED = (
+    "Arcana.Spell.{charm,curse}_{bladder,hunger,energy,hygiene,fun,social}.{Name,Description}",
+    "Arcana.Ability.genie_lamp.Effect", "Arcana.Ability.{ConjureApple,ConjurePoisonedApple}.{Name,Description}",
+    "Arcana.Ability.Duration.{Instant,Active,Resting,Triggered,Meal,Released,Blessing,Permanent}",
+    "Arcana.Journal.Grimoire.Enchantment.Duration.{Novice,Apprentice,Adept,Master,Legendary}",
+    "Arcana.Journal.Grimoire.Type.{Household,Inventory}",
+    "Arcana.Genie.Blessing.{Fortune,Vitality,Inspiration,Harmony,Protection}.{Name,Description,Effect,Granted}",
+    "Arcana.Genie.HeartsDesire.{Fortune,Vitality,Inspiration,Harmony,Protection}.{1,2,3,4}",
+    "Arcana.Witch.Rank.{Full,Description}.Uninitiated",
+    "Arcana.Genie.Rank.{Full,Description}.Dormant",
+    "Arcana.Fairy.Rank.{Full,Description}.Budding",
+)
+# Text the game looks up itself. Moodlets get this prefix; catalog objects name their own keys.
+MOODLET_PREFIX = "Gameplay/Excel/buffs/BuffList:"
+MOODLETS = (
+    ("GenieOutcomeBuffs", r'Outcome\("(\w+)"', "Arcana.Genie.WishBuff.*.{Name,Description}"),
+    ("FairyMoodlets", r'Moodlet\("(\w+)"', "Arcana.Fairy.Moodlet.*.{Name,Description}"),
+)
+FIXED_MOODLETS = (
+    "Arcana.Witch.Fizzle.{Name,Description}", "Arcana.Genie.Exhaustion.{Name,Description}", "Arcana.Ability.genie_lamp.{Name,Description}",
+    "Arcana.Genie.WishBuff.{Beauty,Career,Joy,Love,GoneWrong}.{Name,Description}",
+)
+OBJECT_KEYS = {"CatalogObjects/Name:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Name",
+               "CatalogObjects/Description:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Description"}
+STATION_KEYS = ("Arcana.Station.Name", "Arcana.Station.Description")
+
 KEY = re.compile(r"Arcana(?:\.[A-Za-z0-9_]+)+")
-BLESSINGS = ("Fortune", "Vitality", "Inspiration", "Harmony", "Protection")
-FIRST_RANKS = (("Witch", "Uninitiated"), ("Genie", "Dormant"), ("Fairy", "Budding"))
+# Every name of these kinds needs a classic name. A sentence names one as [text to show|key of the name].
+MAGIC_NAME = re.compile(r"Arcana\.(?:Spell|Enchantment|Ability|Fairy\.Ability|Genie\.Blessing)\.\w+\.Name")
+MENTION = re.compile(r"\[([^\[\]|]+)\|(" + KEY.pattern + r")\]")
+CLASSIC_SUFFIX = ".Classic"
 TOKEN = re.compile(r"\{(0|[1-9][0-9]*|name|Name)\}")
 HEADER = struct.Struct("<4sB2xI6x")
 ENTRY = struct.Struct("<QI")
 
 
-def perk_tiers(tree=WITCH):
-    source = class_text(ROOT, tree.source)
-    pattern = (
-        r'(?m)^\s*Power\("(\w+)",\s*Rank\.\w+,\s*-?\d+,\s*-?[\d.]+f,\s*'
-        r'JournalText\.Get\("' + re.escape(tree.text_prefix) + r'\1\.Name"\),\s*'
-        r'((?:\d+\s*,\s*)*\d+)\)'
-    )
-    if tree.source in ("GenieTree", "FairyTree"):
-        pattern = (
-            r'(?m)^\s*Power\("(\w+)",\s*Rank\.\w+,\s*[^,\n]+,\s*'
-            r'JournalText\.Get\("' + re.escape(tree.text_prefix) + r'\1\.Name"\),\s*'
-            r'((?:\d+\s*,\s*)*\d+)\)'
-        )
-    tiers = {key: costs.count(",") + 1 for key, costs in re.findall(pattern, source)}
-    perks, ranks = EXPECTED_TREES[tree.source]
-    if list(tiers) != tree.catalog() or len(tiers) != perks or sum(tiers.values()) != ranks:
-        raise ValueError(f"Expected localized names and descriptions for {perks} {tree.occult} perks and {ranks} ranks")
-    return tiers
+def expand(pattern):
+    return {"".join(parts) for parts in product(*(part.split(",") for part in re.split(r"[{}]", pattern)))}
+
+
+def family_keys(families, fixed):
+    keys = set().union(*(expand(pattern) for pattern in fixed))
+    for source, id_pattern, pattern in families:
+        for name in re.findall(id_pattern, file_text(ROOT, source)):
+            keys |= expand(pattern.replace("*", name))
+    return keys
+
+
+def moodlet_keys():
+    return family_keys(MOODLETS, FIXED_MOODLETS)
+
+
+def perk_keys():
+    keys = set()
+    for tree in TREES:
+        costs = re.findall(r'Power\("(\w+)",.*\.Name"\),\s*([\d,\s]+)\)', class_text(ROOT, tree.source))
+        if [perk for perk, _ in costs] != tree.catalog():
+            raise ValueError(f"{tree.source}: every perk needs a name and its rank costs on one line")
+        for perk, ranks in costs:
+            keys.add(tree.text_prefix + perk + ".Tagline")
+            keys.update(f"{tree.text_prefix}{perk}.Description.{rank + 1}" for rank in range(ranks.count(",") + 1))
+    for perk, count in re.findall(r'Benefits\(lines, "(\w+)", (\d+)\)', file_text(ROOT, "FairyPerkBenefits")):
+        keys.update(f"Arcana.Fairy.Benefit.{perk}.{line + 1}" for line in range(int(count)))
+    return keys
 
 
 def format_argument_count(source, start):
-    brackets = 0
-    count = 0
+    depth = count = 0
     for token in re.finditer(r'"(?:\\.|[^"\\])*"|[()[\]{},]', source[start:]):
         symbol = token.group()
-        if len(symbol) > 1:
-            continue
         if symbol in "([{":
-            brackets += 1
+            depth += 1
         elif symbol in ")]}":
-            if brackets == 0:
+            if depth == 0:
                 return count
-            brackets -= 1
-        elif symbol == "," and brackets == 0:
+            depth -= 1
+        elif symbol == "," and depth == 0:
             count += 1
     raise ValueError("Unclosed JournalText.Format call")
 
 
-def runtime_keys():
-    keys = set()
+def source_keys():
+    keys = family_keys(FAMILIES, FIXED) | moodlet_keys() | perk_keys() | set(OBJECT_KEYS.values()) | set(STATION_KEYS)
+    for page in (ROOT / "assets" / "MCM").glob("*.mcm.xml"):
+        keys.update(re.findall(r'(?:Name|Description)Key="([^"]+)"', page.read_text(encoding="utf-8")))
     formatted = {}
     for path in (ROOT / "src").rglob("*.cs"):
         source = path.read_text(encoding="utf-8")
         keys.update(re.findall(r'"(' + KEY.pattern + r')"', source))
         for match in re.finditer(r'JournalText\.Format\("(' + KEY.pattern + r')"', source):
-            key = match.group(1)
-            count = format_argument_count(source, match.end())
-            numbered = {str(index) for index in range(count)}
-            if formatted.setdefault(key, numbered) != numbered:
-                raise ValueError(f"{path}: inconsistent format arguments for {key}")
-    settings = class_text(ROOT, "ArcanaSettingsCatalog")
-    for name in re.findall(r'new ArcanaSetting\("(\w+)"', settings):
-        keys.update("Arcana.Settings." + name + "." + part for part in ("Title", "Description"))
-    categories = re.search(r'Categories = \{([^}]+)\}', settings).group(1)
-    keys.update("Arcana.Settings.Category." + name for name in re.findall(r'"(\w+)"', categories))
-    for tree in TREES:
-        for key, count in perk_tiers(tree).items():
-            prefix = tree.text_prefix + key
-            keys.add(prefix + ".Tagline")
-            keys.update(f"{prefix}.Description.{rank}" for rank in range(1, count + 1))
-    # Fairy benefits and recipes use stable saved perk IDs and catalog IDs to build keys.
-    for perk, count in re.findall(r'Benefits\(lines, "(\w+)", (\d+)\)', file_text(ROOT, "FairyPerkBenefits")):
-        keys.update("Arcana.Fairy.Benefit." + perk + "." + str(i) for i in range(1, int(count) + 1))
-    for recipe in re.findall(r'new EnchantmentRecipe\("([a-z_]+)"', file_text(ROOT, "EnchantmentCatalog")):
-        keys.update("Arcana.Enchantment." + recipe + "." + part for part in ("Name", "Description", "Ingredients", "Effect"))
-    for tier in ("Novice", "Apprentice", "Adept", "Master", "Legendary"):
-        keys.add("Arcana.Journal.Grimoire.Enchantment.Duration." + tier)
-    for ability, perk in re.findall(r'new FairyAbility\("([a-z_]+)", Rank.\w+, "(\w*)"', file_text(ROOT, "FairyAbilityCatalog")):
-        keys.update("Arcana.Fairy.Ability." + ability + "." + part for part in ("Name", "Description", "Effect"))
-        if perk: keys.add("Arcana.Fairy.Perk." + perk + ".Name")
-    for ability in re.findall(r'new GenieAbility\("([a-z_]+)"', file_text(ROOT, "GenieAbilities")):
-        keys.add("Arcana.Ability." + ability + ".Effect")
-    keys.add("Arcana.Ability.genie_lamp.Effect")
-    keys.update(NATIVE_CATALOG_KEYS.values())
-    keys.update("Arcana.Ability.Duration." + name for name in ("Instant", "Active", "Resting", "Triggered", "Meal", "Released", "Blessing", "Permanent"))
-    keys.update("Arcana.Journal.Grimoire.Type." + kind for kind in ("Household", "Inventory"))
-    for ingredient in re.findall(r'new IngredientRule\("([a-z_]+)"', file_text(ROOT, "IngredientCatalog")):
-        keys.add("Arcana.Ingredient." + ingredient + ".Name")
-    catalog_source = file_text(ROOT, "SpellCatalog")
-    spell_ids = set(re.findall(r'Add\(entries, "([a-z_]+)"', catalog_source))
-    for motive in ("bladder", "hunger", "energy", "hygiene", "fun", "social"):
-        spell_ids.update(("charm_" + motive, "curse_" + motive))
-    for spell_id in spell_ids:
-        keys.update(("Arcana.Spell." + spell_id + ".Name", "Arcana.Spell." + spell_id + ".Description"))
-    formatted["Arcana.Study.Discovered"] = {"0"}
-    formatted["Arcana.EnchantmentResearch.Discovered"] = {"0"}
-    formatted["Arcana.Spell.IceOtherTargets"] = {"0"}
-    formatted["Arcana.Spell.SunlightOtherTargets"] = {"0"}
-    formatted["Arcana.Cheat.UnlockAll.Success"] = {"0", "1"}
-    formatted["Arcana.Cheat.UnlockEnchantments.Success"] = {"0", "1"}
-    formatted["Arcana.Cheat.UnlockPerks.Success"] = {"0", "1"}
-    formatted["Arcana.Cheat.RemovePerks.Success"] = {"0", "1"}
-    formatted["Arcana.Cheat.ResetPower.Success"] = {"0"}
-    formatted["Arcana.Cheat.Weather.Usage"] = {"0"}
-    formatted["Arcana.Fairy.Seed.Benefit"] = {"0"}
-    formatted["Arcana.Fairy.Seed.BenefitUnaffordable"] = {"0"}
-    formatted["Arcana.Cheat.Weather.Summoned"] = {"0"}
-    formatted["Arcana.Cheat.Weather.Status"] = {"0", "1", "2"}
-    formatted["Arcana.Cheat.Weather.Reason.Active"] = {"0", "1"}
-    formatted["Arcana.Genie.HeartsDesire.Response"] = {"0", "1"}
-    for key in ("HeartsDesire.Fulfilled", "HeartsDesire.Mistaken", "Blessing.Protection.Resisted", "Wish.Granted", "Wish.Failed",
-                "Wish.Doom", "Rain.Summoned", "Rain.Failed"):
-        formatted["Arcana.Genie." + key] = {"0"}
-    for blessing in BLESSINGS:
-        keys.update("Arcana.Genie.Blessing." + blessing + "." + part for part in ("Name", "Description", "Effect", "Granted"))
-        keys.update("Arcana.Genie.HeartsDesire." + blessing + "." + str(line) for line in range(1, 5))
-        formatted["Arcana.Genie.Blessing." + blessing + ".Granted"] = {"0"}
-    for occult, rank in FIRST_RANKS:
-        keys.update(("Arcana." + occult + ".Rank.Full." + rank, "Arcana." + occult + ".Rank.Description." + rank))
-    for name in re.findall(r'Moodlet\("(\w+)"', class_text(ROOT, "FairyMoodlets")):
-        keys.update("Arcana.Fairy.Moodlet." + name + "." + part for part in ("Name", "Description"))
-    genie_buff_source = class_text(ROOT, "GenieOutcomeBuffs")
-    for name in re.findall(r'Outcome\("(\w+)"', genie_buff_source):
-        keys.update("Arcana.Genie.WishBuff." + name + "." + part for part in ("Name", "Description"))
-    for key in keys:
-        if key.startswith(("Arcana.Genie.Wish.Failure.", "Arcana.Genie.Wish.Success.", "Arcana.Genie.Fate.")):
-            short = key.rsplit(".", 1)[1]
-            if short in ("FortunesDebt",):
-                formatted[key] = set()
-            elif key in ("Arcana.Genie.Wish.Success.Love", "Arcana.Genie.Wish.Success.Resurrect",
-                         "Arcana.Genie.Wish.Failure.Resurrect",
-                         "Arcana.Genie.Wish.Success.More", "Arcana.Genie.Wish.Success.Fortune",
-                         "Arcana.Genie.Fate.ForgottenLove", "Arcana.Genie.Fate.ThingYouLoveMost"):
-                formatted[key] = {"0", "1"}
-            else:
-                formatted[key] = {"0"}
+            formatted.setdefault(match.group(1), set()).add(format_argument_count(source, match.end()))
     return keys, formatted
 
 
-def tokens(text):
+def placeholders(text):
     found = set(TOKEN.findall(text))
-    remaining = TOKEN.sub("", text)
-    if "{" in remaining or "}" in remaining:
+    if set("{}") & set(TOKEN.sub("", text)):
         raise ValueError("unsupported placeholder or literal brace")
-    numeric = sorted(int(token) for token in found if token.isdigit())
-    if numeric and (len(numeric) != len(found) or numeric != list(range(len(numeric)))):
+    numbers = sorted(int(token) for token in found if token.isdigit())
+    if numbers and (len(numbers) != len(found) or numbers != list(range(len(numbers)))):
         raise ValueError("numbered placeholders must start at {0}, be consecutive, and stand alone")
     return found
 
 
+def mentions(text):
+    if "|Arcana." in MENTION.sub("", text):
+        raise ValueError("a mentioned name must look like [text to show|key]")
+    return sorted(key for _, key in MENTION.findall(text))
+
+
 def unique_pairs(pairs):
-    catalog = {}
-    for key, value in pairs:
-        if key in catalog:
-            raise ValueError(f"duplicate key {key}")
-        catalog[key] = value
-    return catalog
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate key")
+    return result
 
 
 def read_catalog(path):
     try:
         catalog = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
-        if not isinstance(catalog, dict) or not catalog:
-            raise ValueError("expected a nonempty JSON object")
-        hashes = {}
-        placeholders = {}
-        for key, value in catalog.items():
-            if not KEY.fullmatch(key):
-                raise ValueError(f"invalid Arcana string key {key!r}")
-            string_id = fnv64(key)
-            if string_id in hashes:
-                raise ValueError(f"FNV64 collision between {hashes[string_id]} and {key}")
-            hashes[string_id] = key
-            if not isinstance(value, str) or not value.strip() or "\0" in value:
-                raise ValueError(f"{key}: expected nonempty text without NUL characters")
-            try:
-                value.encode("utf-16le")
-                placeholders[key] = tokens(value)
-            except ValueError as error:
-                raise ValueError(f"{key}: {error}") from error
-        return catalog, placeholders
+        for key, text in catalog.items():
+            if not KEY.fullmatch(key) or not isinstance(text, str) or not text.strip() or "\0" in text or text.startswith("@"):
+                raise ValueError(f"{key}: expected an Arcana key with text that does not start with @")
+            text.encode("utf-16le")
+            placeholders(text)
+            mentions(text)
+        if len({fnv64(key) for key in catalog}) != len(catalog):
+            raise ValueError("two keys share one string ID")
+        return catalog
     except (OSError, ValueError) as error:
         raise ValueError(f"{path}: {error}") from error
 
 
-def catalogs(directory=CATALOG_DIR):
-    english_path = directory / ENGLISH / "strings.json"
-    english, english_tokens = read_catalog(english_path)
-    required, formatted = runtime_keys()
-    missing, extra = required - english.keys(), english.keys() - required
-    if missing or extra:
-        raise ValueError(f"{english_path}: missing runtime keys {sorted(missing)}. "
-                         f"Unused keys {sorted(extra)}.")
-    for key, placeholders in english_tokens.items():
-        allowed = formatted.get(key, set())
-        if key.startswith(PERK_PREFIXES) and ".Description." in key:
-            allowed = {"name"}
-        elif key.startswith(("Arcana.Witch.Rank.Description.", "Arcana.Genie.Rank.Description.", "Arcana.Fairy.Rank.Description.")):
-            allowed = {"Name"}
-        if not placeholders <= allowed or (key in formatted and placeholders != allowed):
-            raise ValueError(f"{english_path}: {key} has incompatible placeholders {sorted(placeholders)}")
-    result = {ENGLISH: english}
+def catalogs(directory=CATALOGS):
+    english = read_catalog(directory / ENGLISH / "strings.json")
+    required, formatted = source_keys()
+    if required != english.keys():
+        raise ValueError(f"{ENGLISH}: missing {sorted(required - english.keys())}, unused {sorted(english.keys() - required)}")
+    for key, counts in formatted.items():
+        if counts != {len(placeholders(english[key]))}:
+            raise ValueError(f"{ENGLISH}: {key} does not match the values the source formats into it")
+    result = {}
     for path in sorted(directory.glob("*/strings.json")):
         locale = path.parent.name
-        if locale == ENGLISH:
-            continue
-        if locale not in LOCALE_IDS:
-            raise ValueError(f"{path}: unknown Sims 3 locale {locale}")
-        translated, translated_tokens = read_catalog(path)
-        for key, placeholders in translated_tokens.items():
-            if key not in english:
-                raise ValueError(f"{path}: unrecognized key {key}")
-            if placeholders != english_tokens[key]:
-                raise ValueError(f"{path}: {key} requires placeholders {sorted(english_tokens[key])}")
-        result[locale] = translated
+        if locale not in LOCALES:
+            raise ValueError(f"{path}: unknown Sims 3 language {locale}")
+        catalog = english if locale == ENGLISH else read_catalog(path)
+        for key, text in catalog.items():
+            if key not in english or placeholders(text) != placeholders(english[key]):
+                raise ValueError(f"{path}: {key} is not an English key or its placeholders differ")
+            if mentions(text) != mentions(english[key]):
+                raise ValueError(f"{path}: {key} must mention the same names as the English line")
+        result[locale] = catalog
     return result
 
 
+def classic_names(english, path=CLASSIC):
+    names = read_catalog(path)
+    needed = {key for key in english if MAGIC_NAME.fullmatch(key)}.union(*(mentions(text) for text in english.values()))
+    if not needed <= names.keys() <= english.keys():
+        raise ValueError(f"{path}: missing {sorted(needed - names.keys())}, unknown {sorted(names.keys() - english.keys())}")
+    return names
+
+
+def native_texts(english, path=NATIVE):
+    """Arcana text the game already translates, stored as @ + the game's string ID + English."""
+    moodlets = moodlet_keys()
+    result = {}
+    for key, native in json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs).items():
+        if key not in english or key in moodlets or placeholders(english[key]) or mentions(english[key]):
+            raise ValueError(f"{path}: {key} cannot use game text")
+        string_id = int(native, 16) if native.startswith("0x") else fnv64(native)
+        result[key] = f"@{string_id:016X}{english[key]}"
+    return result
+
+
+def table_texts(locale, localized, native, classic):
+    english = localized[ENGLISH]
+    translated = localized.get(locale, {})
+    texts = {} if locale in GAME_FALLBACK else dict(english)
+    if locale != ENGLISH:
+        texts.update(native)
+    texts.update(translated)
+    # Classic Names: the same names in every language, stored beside the normal lines that show them.
+    renamed = {} if locale in GAME_FALLBACK else dict(classic)
+    renamed.update((key, MENTION.sub(lambda name: classic[name[2]], text)) for key, text in texts.items() if mentions(text))
+    texts = {key: MENTION.sub(r"\1", text) for key, text in texts.items()}
+    texts.update((key + CLASSIC_SUFFIX, text) for key, text in renamed.items())
+    aliases = {MOODLET_PREFIX + key + suffix: key + suffix for key in moodlet_keys() for suffix in ("", CLASSIC_SUFFIX)}
+    aliases.update(OBJECT_KEYS)
+    texts.update((alias, texts[key]) for alias, key in aliases.items() if key in texts)
+    return texts
+
+
 def table_key(locale):
-    return Key(STBL, 0, (LOCALE_IDS[locale] << 56) | TABLE_FAMILY)
+    return Key(STBL, 0, (LOCALES.index(locale) << 56) | TABLE_FAMILY)
 
 
-def encode_table(catalog):
-    output = bytearray(HEADER.pack(b"STBL", 2, len(catalog)))
-    for string_id, value in sorted((fnv64(key), value) for key, value in catalog.items()):
-        data = value.encode("utf-16le")
-        output.extend(ENTRY.pack(string_id, len(data) // 2))
-        output.extend(data)
+def encode_table(texts):
+    output = bytearray(HEADER.pack(b"STBL", 2, len(texts)))
+    for string_id, text in sorted((fnv64(key), text) for key, text in texts.items()):
+        data = text.encode("utf-16le")
+        output += ENTRY.pack(string_id, len(data) // 2) + data
     return bytes(output)
 
 
@@ -281,42 +254,8 @@ def read_table(data):
     return result
 
 
-def locale_resources(directory=CATALOG_DIR):
+def locale_resources(directory=CATALOGS):
     localized = catalogs(directory)
-    english = localized[ENGLISH]
-    tables = []
-    for locale in sorted(localized, key=LOCALE_IDS.__getitem__):
-        entries = localized[locale].copy()
-        for key in NATIVE_BUFF_KEYS:
-            entries[NATIVE_BUFF_PREFIX + key] = entries.get(key, english[key])
-        for native, key in NATIVE_CATALOG_KEYS.items():
-            entries[native] = entries.get(key, english[key])
-        tables.append((table_key(locale), encode_table(entries)))
-    return tables
-
-
-def generate_english(destination=GENERATED):
-    english = catalogs()[ENGLISH]
-    lines = [
-
-        "namespace Arcana",
-        "{",
-        "    internal static class ArcanaEnglish",
-        "    {",
-        "        internal static string Lookup(string key)",
-        "        {",
-        "            switch (key)",
-        "            {",
-    ]
-    for key, value in sorted(english.items()):
-        lines.append(f"                case {json.dumps(key)}: return {json.dumps(value)};")
-    lines.extend([
-        "            }",
-        "            return null;",
-        "        }",
-        "    }",
-        "}",
-        "",
-    ])
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes("\n".join(lines).encode("utf-8"))
+    native = native_texts(localized[ENGLISH])
+    classic = classic_names(localized[ENGLISH])
+    return [(table_key(locale), encode_table(table_texts(locale, localized, native, classic))) for locale in LOCALES]

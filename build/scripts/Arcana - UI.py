@@ -526,6 +526,28 @@ def tile_edge_png():
     return rgba_png(width, height, pixel)
 
 
+SECTION_CORNER_SIZE = 5
+SECTION_CORNER_INK = (0x3C, 0x59, 0x98)
+SECTION_CORNERS = tuple(fnv64("SupernaturalExpanded.UI.SectionCorner." + side) for side in ("Left", "Right"))
+
+
+def section_corner_png(right):
+    size, samples = SECTION_CORNER_SIZE, 8
+
+    def pixel(column, row):
+        if right:
+            column = size - 1 - column
+        inside = sum(size - 1 <= math.hypot(size - column - (i + .5) / samples, size - row - (j + .5) / samples) <= size
+                     for i in range(samples) for j in range(samples))
+        return (*SECTION_CORNER_INK, round(255 * inside / samples ** 2))
+
+    return rgba_png(size, size, pixel)
+
+
+def section_corner_resources():
+    return [(instance, section_corner_png(index == 1)) for index, instance in enumerate(SECTION_CORNERS)]
+
+
 GRIMOIRE_CATEGORY_NAMES = ("Spells", "Charms", "Curses", "Rituals", "Abilities", "Enchantments")
 GRIMOIRE_ICON_DIR = ASSET_ROOT / "assets" / "UI" / "Icons" / "Interface" / "Grimoire"
 
@@ -575,7 +597,7 @@ def enchantment_moodlet_icons():
 
 def ui_image_resources():
     return (fairy_needs_cover_resources() + grimoire_resources() + halo_resources() + [(TILE_EDGE_INSTANCE, tile_edge_png())]
-            + portrait_mask_resources() + star_resources() + glitter_resources())
+            + portrait_mask_resources() + star_resources() + glitter_resources() + section_corner_resources())
 
 
 def fairy_needs_cover_resources():
@@ -629,7 +651,7 @@ GRIMOIRE_EMPTY_LIST = 0x53E000D4
 GRIMOIRE_TIER_HEADER = 0x53E000D7
 GRIMOIRE_COST_HEADER = 0x53E000D8
 GRIMOIRE_FIRST_COLUMN_BUTTON = 0x53E000D9
-GRIMOIRE_TABLE_HEADER = 0x53E000DC
+GRIMOIRE_TABLE_FRAME = 0x53E00430
 GRIMOIRE_FIRST_SORT_ARROW = 0x53E000DF
 GRIMOIRE_FIRST_SORT_ARROW_DOWN = 0x53E000E2
 GRIMOIRE_DESC_PANEL = 0x53E000E5
@@ -666,7 +688,10 @@ STATUS_PROGRESS = 0x53E000A0
 STATUS_POWER = 0x53E000B0
 STATUS_SPARKLE_FIRST = 0x53E00260
 OV_FRAME = 0x53E00300
-OV_HEADER_CELL = 0x53E0030A
+OV_SECTION = 0x53E00400
+OV_SECTION_STRIDE = 0x10
+OV_OUTLINE_PIECES = 2
+OV_HEADER_PIECES = 3
 OV_HEADER_TITLE = 0x53E0030D
 OV_RANK_TITLE = 0x53E0031C
 OV_RANK_TEXT = 0x53E0031D
@@ -1295,9 +1320,9 @@ def grimoire_controls():
     ]
     for i in range(3):
         controls.append(sort_button(GRIMOIRE_FIRST_COLUMN_BUTTON + i))
-    # Draw the complete native outline over the header fill, behind its labels and hit targets.
-    controls.append(list_outline(GRIMOIRE_LIST_PANEL))
-    controls.append(list_header(GRIMOIRE_TABLE_HEADER))
+    # The frame draws the native outline and header with rounded top corners. The panel behind it takes the mouse wheel.
+    controls += section_frame(GRIMOIRE_TABLE_FRAME)
+    controls.append(window(GRIMOIRE_LIST_PANEL))
     for i, category in enumerate(GRIMOIRE_CATEGORY_NAMES):
         controls.append(label(GRIMOIRE_FIRST_CAPTION + i, font="0x062eae06",
                               color=NAVY, align=1, flags="0x00002003"))
@@ -1336,6 +1361,20 @@ def overview_list(first, rows, font=OV_ROW_FONT):
     return controls
 
 
+def clipped(identifier, face):
+    clip = window(identifier, flags="0x00002413")
+    prop(clip, "Children", "0xeec1b00b", "object", count="1").append(face)
+    return clip
+
+
+def section_frame(first):
+    outline = first + 2
+    header = outline + 2 * OV_OUTLINE_PIECES
+    return ([window(first + i, image_drawable(f"{art:016x}"), flags="0x00002003") for i, art in enumerate(SECTION_CORNERS)]
+            + [clipped(outline + 2 * i, list_outline(outline + 2 * i + 1)) for i in range(OV_OUTLINE_PIECES)]
+            + [clipped(header + 2 * i, list_header(header + 2 * i + 1)) for i in range(OV_HEADER_PIECES)])
+
+
 def overview_controls():
     controls = []
     for index, rows in enumerate(OV_LIST_ROWS):
@@ -1343,19 +1382,19 @@ def overview_controls():
                                   OV_KNOWLEDGE_FONT if index == OV_KNOWLEDGE_LIST else OV_ROW_FONT)
     controls += [
         label(OV_RANK_NUMERAL, font=OV_NUMERAL_FONT, color=NAVY, align=1),
-        label(OV_RANK_TITLE, font=OV_RANK_FONT, color=NAVY),
-        label(OV_RANK_TEXT, font=OV_BODY_FONT, color=NAVY, top=True, flags="0x00002413", multiline=True),
+        label(OV_RANK_TITLE, font=OV_RANK_FONT, color=NAVY, align=1),
+        label(OV_RANK_TEXT, font=OV_BODY_FONT, color=NAVY, top=True, align=1, flags="0x00002413", multiline=True),
         window(OV_ARTWORK, image_drawable(), flags="0x00002012"),
         window(OV_LIFE_ART, image_drawable(), flags="0x00002012"),
         window(OV_LIFE_ICON, image_drawable(fixed=True, scale=LIFE_ICON_SCALE), flags="0x00002012"),
-        label(OV_LIFE_TITLE, font=OV_HEADING_FONT, color=NAVY),
-        label(OV_LIFE_TEXT, font=OV_BODY_FONT, color=NAVY, top=True, flags="0x00002413", multiline=True),
+        label(OV_LIFE_TITLE, font=OV_HEADING_FONT, color=NAVY, align=1),
+        label(OV_LIFE_TEXT, font=OV_BODY_FONT, color=NAVY, top=True, align=1, flags="0x00002413", multiline=True),
     ]
     controls += [label(OV_HEADER_TITLE + i, font=OV_HEADING_FONT, color=NAVY, align=1) for i in range(3)]
-    controls += [list_header(OV_HEADER_CELL + i) for i in range(3)]
-    for panel_index in range(5):
-        controls.append(list_outline(OV_FRAME + 2 * panel_index))
-        controls.append(list_body(OV_FRAME + 2 * panel_index + 1))
+    for i in range(3):
+        controls += section_frame(OV_SECTION + i * OV_SECTION_STRIDE)
+    controls += [list_outline(OV_FRAME + 2 * i) for i in (0, 4)]
+    controls += [list_body(OV_FRAME + 2 * i + 1) for i in range(5)]
     return controls
 
 
@@ -1524,54 +1563,8 @@ def fairy_needs_cover():
     return path.read_bytes()
 
 
-def settings_dialog():
-    # Copy the journal's chrome via the same builders, under our own LAYO key.
-    # Do not instantiate any journal page/controller or alter its original resource.
-    root = dialog()
-    children = root.find("prop[@name='Children']")
-    keep = {CLOSE, CANCEL, TITLE, SIM_NAME, OCCULT_RANK}
-    chrome = []
-    back = []
-    for child in list(children):
-        ident = int(child.find("prop[@name='ControlID']").get('value'), 0)
-        if ident in keep:
-            chrome.append(child)
-        elif ident in {CONTENT, FRAME_UPPER, FRAME_LOWER_LEFT, FRAME_FOOTER}:
-            back.append(child)
-    children.clear()
-    catalog = file_text(PROJECT, "ArcanaSettingsCatalog")
-    category_block = re.search(r'Categories = \{([^}]+)\}', catalog).group(1)
-    categories = re.findall(r'"(\w+)"', category_block)
-    options = re.findall(r'new ArcanaSetting\("(\w+)"', catalog)
-    tabs = [button(0x53E01010+i, tab=True) for i in range(len(categories))]
-    rows = []
-    row_backgrounds = []
-    for i in range(len(options)):
-        base = 0x53E01040 + 16*i
-        row_backgrounds.append(list_body(base))
-        rows += [label(base+1, font=OV_RANK_FONT),
-                 label(base+2, font=OV_HEADING_FONT, multiline=True, top=True),
-                 label(base+3, font=OV_HEADING_FONT, color=BLUE),
-                 checkmark(base+5), cancel_button(base+6),
-                 label(base+7, font=OV_HEADING_FONT, align=1), label(base+8, font=OV_HEADING_FONT, align=1)]
-    controls = chrome + tabs + [label(0x53E01020, font=OV_HEADING_FONT), button(0x53E01021)] + rows + row_backgrounds + back
-    children.set('name', 'Children'); children.set('propid','0xeec1b00b'); children.set('type','object'); children.set('count',str(len(controls)))
-    children.extend(controls)
-    # Two-line settings header, with the confirmation hint moved to the footer.
-    hint = next(c for c in chrome if int(c.find("prop[@name='ControlID']").get('value'),0)==OCCULT_RANK)
-    hint.find("prop[@name='TextFont']").set('value',IDENTITY_FONT)
-    title = next(c for c in chrome if int(c.find("prop[@name='ControlID']").get('value'),0)==TITLE)
-    title.find("prop[@name='TextFont']").set('value',OV_HEADING_FONT)
-    subtitle = next(c for c in chrome if int(c.find("prop[@name='ControlID']").get('value'),0)==SIM_NAME)
-    subtitle.find("prop[@name='TextFont']").set('value',OV_HEADING_FONT)
-    hint.find("prop[@name='HorizontalAlign']").set('value','1')
-    for control in tabs + [c for c in controls if int(c.find("prop[@name='ControlID']").get('value'),0)==0x53E01021]:
-        control.find("prop[@name='TextFont']").set('value',IDENTITY_FONT)
-    return root
-
-
 def layouts():
-    return [(_layout_name("Settings"), encode(settings_dialog())),(_layout_name("FairyNeedsCover"), fairy_needs_cover()),(_layout_name("ChoiceShortNameCell"), encode(choice_short_name_cell())),
+    return [(_layout_name("FairyNeedsCover"), fairy_needs_cover()),(_layout_name("ChoiceShortNameCell"), encode(choice_short_name_cell())),
             (_layout_name("ChoiceMetadataCell"), encode(choice_metadata_cell())),
             (_layout_name("ChoiceShortDescriptionCell"), encode(choice_short_description_cell())),
             (_layout_name("AbsorbDescriptionCell"), encode(absorb_description_cell())),

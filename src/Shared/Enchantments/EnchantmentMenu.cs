@@ -664,71 +664,12 @@ namespace Arcana
             return found;
         }
 
+        // The game tags every filled inventory cell with its stack, or with the object itself in an expanded stack.
         private static ulong InventoryGuid(InventoryItemWin window)
         {
-            if (window.Tag is IInventoryItemStack || window.Tag is ObjectGuid || window.Tag is IGameObject) return ItemGuid(window.Tag, 0);
-            ulong id = ItemGuid(window.Tag, 0);
-            if (id != 0UL) return id;
-
-            id = ReadItemMembers(window, 0);
-            return id != 0UL ? id : ReadTypedItemMembers(window);
-        }
-
-        private static ulong ItemGuid(object value, int depth)
-        {
-            if (value == null || depth > 2) return 0UL;
-            IInventoryItemStack stack = value as IInventoryItemStack;
+            IInventoryItemStack stack = window.Tag as IInventoryItemStack;
             if (stack != null) return stack.Count > 0 ? stack.TopObject.Value : 0UL;
-            if (value is ObjectGuid) return ((ObjectGuid)value).Value;
-            IGameObject item = value as IGameObject;
-            if (item != null) return item.ObjectId.Value;
-            return ReadItemMembers(value, depth + 1);
-        }
-
-        private static readonly string[] ItemMembers = { "ItemStack", "InventoryItemStack", "Stack", "TopObject", "Item", "InventoryItem", "ObjectId", "ObjectGuid", "Object", "mItemStack", "mInventoryItemStack", "mStack", "mItem", "mInventoryItem", "mObjectId", "mObjectGuid", "mInventoryStack", "mInventoryItemStackData", "StackData", "mStackData", "TopObjectId", "mTopObject", "mObject", "ItemObject", "mItemObject" };
-        private static ulong ReadItemMembers(object value, int depth)
-        {
-            if (value == null || depth > 2) return 0UL;
-            Type type = value.GetType();
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-            foreach (string name in ItemMembers)
-            {
-                try
-                {
-                    PropertyInfo property = type.GetProperty(name, flags);
-                    object member = property != null && property.GetIndexParameters().Length == 0 ? property.GetValue(value, null) : null;
-                    if (member == null)
-                    {
-                        FieldInfo field = type.GetField(name, flags);
-                        if (field != null) member = field.GetValue(value);
-                    }
-                    if (member == null || Object.ReferenceEquals(member, value)) continue;
-                    if (member is ulong && (name.IndexOf("ObjectId", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("ObjectGuid", StringComparison.OrdinalIgnoreCase) >= 0)) return (ulong)member;
-                    ulong id = ItemGuid(member, depth + 1);
-                    if (id != 0UL) return id;
-                }
-                catch (ResetException) { throw; }
-                catch (TargetInvocationException error) { if (error.InnerException is ResetException) throw error.InnerException; }
-                catch (Exception) { }
-            }
-            return 0UL;
-        }
-
-        private static ulong ReadTypedItemMembers(InventoryItemWin window)
-        {
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-            for (Type type = window.GetType(); type != null && type != typeof(WindowBase); type = type.BaseType)
-            {
-                foreach (FieldInfo field in type.GetFields(flags))
-                {
-                    if (!typeof(IInventoryItemStack).IsAssignableFrom(field.FieldType) && !typeof(IGameObject).IsAssignableFrom(field.FieldType)
-                        && field.FieldType != typeof(ObjectGuid)) continue;
-                    try { ulong id = ItemGuid(field.GetValue(window), 0); if (id != 0UL) return id; }
-                    catch (ResetException) { throw; }
-                    catch (Exception) { }
-                }
-            }
-            return 0UL;
+            return window.Tag is ObjectGuid ? ((ObjectGuid)window.Tag).Value : 0UL;
         }
 
         private static void Position(Vector2 mouse)

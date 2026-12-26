@@ -86,15 +86,9 @@ namespace Arcana
             }
 
             public override string GetInteractionName(ref InteractionInstanceParameters parameters)
-            {
-                InteractionInstanceParameters original = parameters.CloneForNewInteraction(Native);
-                return Native.GetInteractionName(ref original);
-            }
+            { return NativeWrapperPairs.Name(Native, ref parameters); }
 
-            public override string[] GetPath(bool female)
-            {
-                return Native.GetPath(female);
-            }
+            public override string[] GetPath(bool female) { return NativeWrapperPairs.Path(Native, female); }
 
             public InteractionVisualTypes GetVisualType
             {
@@ -273,9 +267,6 @@ namespace Arcana
         private static readonly Dictionary<InteractionTuning, InteractionTuning> openedTunings = new Dictionary<InteractionTuning, InteractionTuning>();
         private static readonly CommodityKind[] Motives = { CommodityKind.Bladder, CommodityKind.Hunger, CommodityKind.Energy,
             CommodityKind.Hygiene, CommodityKind.Fun, CommodityKind.Social };
-        private static readonly FieldInfo SpellLevels = typeof(MagicWand).GetField("kSpellLevels", StaticFields);
-        private static readonly FieldInfo CharmLevels = typeof(MagicWand).GetField("kMotiveCharmUnlockLevels", StaticFields);
-        private static readonly FieldInfo CurseLevels = typeof(MagicWand).GetField("kMotiveCurseUnlockLevels", StaticFields);
 
         internal static void Restore()
         {
@@ -360,12 +351,10 @@ namespace Arcana
             TargetSpell.Definition toad = new TargetSpell.Toadify();
             built[fire.Spell.CatalogEntry.Id] = fire;
             built[toad.Spell.CatalogEntry.Id] = toad;
-            int[] charmLevels = (int[])CharmLevels.GetValue(null);
-            int[] curseLevels = (int[])CurseLevels.GetValue(null);
             foreach (SpellEntry entry in SpellCatalog.Entries)
             {
                 if (entry.MotiveIndex < 0 || entry.Learning == SpellLearning.NativeDisabled) continue;
-                int[] levels = entry.Category == SpellCategory.Charm ? charmLevels : curseLevels;
+                int[] levels = entry.Category == SpellCategory.Charm ? MagicWand.kMotiveCharmUnlockLevels : MagicWand.kMotiveCurseUnlockLevels;
                 CommodityKind motive = MotiveAt(entry.MotiveIndex);
                 built[entry.Id] = TargetSpell.MotiveSpell.Create(entry, motive, levels[entry.MotiveIndex]);
 
@@ -471,17 +460,35 @@ namespace Arcana
             Replace(target.Interactions);
             if (target.ItemComp != null) Replace(target.ItemComp.InteractionsInventory);
             Sim sim = target as Sim;
-            if (sim != null) Replace(sim.SoloInteractions);
+            if (sim != null) InstallForSim(sim);
+            else InstallForObject(target);
+        }
+
+        // Runs for every object in the town while it loads, so it creates nothing it doesn't need.
+        private static void InstallForObject(GameObject target)
+        {
+            try { FairyMenu.InstallObject(target); }
+            catch (ResetException) { throw; }
+            catch (Exception error) { JournalBootstrap.ReportOnce("Binding Fairy traps", error); }
+            try { EnchantObject.Install(target); }
+            catch (ResetException) { throw; }
+            catch (Exception error) { JournalBootstrap.ReportOnce("Adding enchanting", error); }
+            try { AlchemyAccess.Install(target); }
+            catch (ResetException) { throw; }
+            catch (Exception error) { JournalBootstrap.ReportOnce("Restricting alchemy", error); }
+        }
+
+        private static void InstallForSim(Sim sim)
+        {
+            Replace(sim.SoloInteractions);
             SpellKnowledge.EnsureStarting(sim);
             if (MagicCasters.IsInnateCaster(sim)) JournalBootstrap.TryRun("Adding Genie Magic", delegate { MagicCasters.EnsureSkill(sim); });
-            if (sim != null) JournalBootstrap.TryRun("Updating Magic Hands", delegate { MagicCasters.UpdateHands(sim); });
-            if (sim != null) JournalBootstrap.TryRun("Adding Genie verbs", delegate { AddGenieVerbs(sim); });
-            if (sim != null) JournalBootstrap.TryRun("Adding Fairy powers", delegate { FairyVerbs.Install(sim); });
-            if (sim != null) JournalBootstrap.TryRun("Grouping Fairy actions", delegate { FairyMenu.Install(sim); });
-            else JournalBootstrap.TryRun("Binding Fairy traps", delegate { FairyMenu.InstallObject(target); });
-            if (sim != null) JournalBootstrap.TryRun("Adding Homeward", delegate { EnchantedHomeward.Install(sim); });
-            if (sim != null) JournalBootstrap.TryRun("Adding enchantment actions", delegate { EnchantmentNative.Install(sim); });
-            else JournalBootstrap.TryRun("Adding enchanting", delegate { EnchantObject.Install(target); });
+            JournalBootstrap.TryRun("Updating Magic Hands", delegate { MagicCasters.UpdateHands(sim); });
+            JournalBootstrap.TryRun("Adding Genie verbs", delegate { AddGenieVerbs(sim); });
+            JournalBootstrap.TryRun("Adding Fairy powers", delegate { FairyVerbs.Install(sim); });
+            JournalBootstrap.TryRun("Grouping Fairy actions", delegate { FairyMenu.Install(sim); });
+            JournalBootstrap.TryRun("Adding Homeward", delegate { EnchantedHomeward.Install(sim); });
+            JournalBootstrap.TryRun("Adding enchantment actions", delegate { EnchantmentNative.Install(sim); });
             if (MagicCasters.IsCaster(sim) && sim.InteractionQueue != null)
             {
                 List<InteractionInstance> queued = new List<InteractionInstance>(sim.InteractionQueue.InteractionList);
@@ -533,9 +540,8 @@ namespace Arcana
             InteractionTuning copy;
             if (openedTunings.ContainsValue(tuning)) return tuning;
             if (openedTunings.TryGetValue(tuning, out copy)) return copy;
-            copy = (InteractionTuning)NativeSpellCosts.CloneMethod.Invoke(tuning, null);
-            Availability availability = (Availability)NativeSpellCosts.CloneMethod.Invoke(tuning.Availability, null);
-            copy.Availability = availability;
+            copy = NativeReflection.CloneTuning(tuning);
+            Availability availability = copy.Availability;
             OccultTypes innate = OccultTypes.Fairy | OccultTypes.Genie;
             if (availability.OccultRestrictionType == OccultRestrictionType.Inclusive) availability.OccultRestrictions |= innate;
             else if (availability.OccultRestrictionType == OccultRestrictionType.Exclusive) availability.OccultRestrictions &= ~innate;
@@ -696,30 +702,22 @@ namespace Arcana
 
         private sealed class AvailabilityScope : IDisposable
         {
-            private readonly FieldInfo[] fields;
-            private readonly int[][] originals;
-            private int replaced;
+            private readonly int[] spells = MagicWand.kSpellLevels;
+            private readonly int[] charms = MagicWand.kMotiveCharmUnlockLevels;
+            private readonly int[] curses = MagicWand.kMotiveCurseUnlockLevels;
             internal AvailabilityScope(bool motives)
             {
-                fields = motives ? new FieldInfo[] { SpellLevels, CharmLevels, CurseLevels } : new FieldInfo[] { SpellLevels };
-                originals = new int[fields.Length][];
-                try
-                {
-                    for (; replaced < fields.Length; replaced++)
-                    {
-                        originals[replaced] = (int[])fields[replaced].GetValue(null);
-                        fields[replaced].SetValue(null, new int[originals[replaced].Length]);
-                    }
-                }
-                catch { Dispose(); throw; }
+                int[] openSpells = new int[spells.Length], openCharms = new int[charms.Length], openCurses = new int[curses.Length];
+                MagicWand.kSpellLevels = openSpells;
+                if (!motives) return;
+                MagicWand.kMotiveCharmUnlockLevels = openCharms;
+                MagicWand.kMotiveCurseUnlockLevels = openCurses;
             }
             public void Dispose()
             {
-                while (replaced > 0)
-                {
-                    replaced--;
-                    fields[replaced].SetValue(null, originals[replaced]);
-                }
+                MagicWand.kSpellLevels = spells;
+                MagicWand.kMotiveCharmUnlockLevels = charms;
+                MagicWand.kMotiveCurseUnlockLevels = curses;
             }
         }
 
@@ -746,8 +744,8 @@ namespace Arcana
                 MagicWand.CastMotiveCurse.Definition curse = item.InteractionDefinition as MagicWand.CastMotiveCurse.Definition;
                 if (entry != null && entry.MotiveIndex >= 0)
                 {
-                    if (charm != null) charm.mSpellLevel = ((int[])CharmLevels.GetValue(null))[entry.MotiveIndex];
-                    if (curse != null) curse.mSpellLevel = ((int[])CurseLevels.GetValue(null))[entry.MotiveIndex];
+                    if (charm != null) charm.mSpellLevel = MagicWand.kMotiveCharmUnlockLevels[entry.MotiveIndex];
+                    if (curse != null) curse.mSpellLevel = MagicWand.kMotiveCurseUnlockLevels[entry.MotiveIndex];
                 }
                 InteractionTuning tuning = caster && Installed && InnateCastable(entry) ? OpenTuning(item.Tuning) : item.Tuning;
                 results.Add(new KnowledgePair(Installed ? Wrap(item.InteractionDefinition) : item.InteractionDefinition, item.Target, tuning));
@@ -786,14 +784,40 @@ namespace Arcana
     {
         internal static string Name(InteractionDefinition native, IActor actor, IGameObject target)
         {
-            return native == null ? String.Empty : native.GetInteractionName(actor, target, new InteractionObjectPair(native, target));
+            if (native == null) return String.Empty;
+            return ClassicName(native, actor, target) ?? native.GetInteractionName(actor, target, new InteractionObjectPair(native, target));
         }
 
         internal static string Name(InteractionDefinition native, ref InteractionInstanceParameters parameters)
         {
             if (native == null) return String.Empty;
+            string classic = ClassicName(native, parameters.Actor, parameters.Target);
+            if (classic != null) return classic;
             InteractionInstanceParameters original = parameters.CloneForNewInteraction(native);
             return native.GetInteractionName(ref original);
+        }
+
+        // The game names its own spells and abilities, so their classic names are found through Arcana's entry for them.
+        private static string ClassicName(InteractionDefinition native, IActor actor, IGameObject target)
+        {
+            if (!ArcanaSettingsStore.ClassicNames) return null;
+            SpellEntry spell = SpellKnowledgeGates.EntryFor(native);
+            if (spell != null) return spell.Id == "upgrade" ? null : JournalText.Classic(spell.NameKey);
+            GenieAbility genie = GenieAbilities.For(native);
+            if (genie != null) return JournalText.Classic(genie.NameKey);
+            FairyAbility fairy = FairyNativeBindings.For(native, target);
+            if (fairy != null) return JournalText.Classic(fairy.NameKey);
+            return native.GetType().DeclaringType == typeof(TraitFunctions.ConjureApple)
+                ? JournalText.Classic(WitchAbilities.AppleKey(actor as Sim) + ".Name") : null;
+        }
+
+        // Magically Upgrade lists the upgrades by name, so its own name is the submenu's.
+        internal static string[] Path(InteractionDefinition native, bool female)
+        {
+            if (native == null) return new string[0];
+            SpellEntry spell = ArcanaSettingsStore.ClassicNames ? SpellKnowledgeGates.EntryFor(native) : null;
+            string classic = spell != null && spell.Id == "upgrade" ? JournalText.Classic(spell.NameKey) : null;
+            return classic == null ? native.GetPath(female) : new[] { classic + Localization.Ellipsis };
         }
 
         internal static void PopulatePicker(InteractionDefinition native, ref InteractionInstanceParameters parameters,
@@ -877,7 +901,7 @@ namespace Arcana
         public InteractionVisualTypes GetVisualType { get { IOverridesVisualType provider = Native as IOverridesVisualType; return provider == null ? InteractionVisualTypes.Standard : provider.GetVisualType; } }
         public ResourceKey GetTraitIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
         public ResourceKey GetPathIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
-        public string[] GetPath(bool female) { return Native == null ? new string[0] : Native.GetPath(female); }
+        public string[] GetPath(bool female) { return NativeWrapperPairs.Path(Native, female); }
         public string GetInteractionName(IActor actor, IGameObject target, InteractionObjectPair pair)
         { return NativeWrapperPairs.Name(Native, actor, target); }
         public string GetInteractionName(ref InteractionInstanceParameters parameters)
@@ -977,6 +1001,7 @@ namespace Arcana
         internal readonly SpellCategory Category;
         internal readonly SpellLearning Learning;
         internal readonly float Cost;
+        internal string NameKey { get { return "Arcana.Spell." + Id + ".Name"; } }
 
         internal SpellEntry(string id, int tier, SpellCategory category, SpellLearning learning, string nativeClass, int motiveIndex, float cost)
         {
@@ -1162,7 +1187,7 @@ namespace Arcana
                 StyledNotification.NotificationStyle.kGameMessagePositive, actor.ObjectId);
         }
 
-        internal static string Name(SpellEntry entry) { return JournalText.Get("Arcana.Spell." + entry.Id + ".Name"); }
+        internal static string Name(SpellEntry entry) { return JournalText.Get(entry.NameKey); }
         internal static string Description(SpellEntry entry) { return JournalText.Get("Arcana.Spell." + entry.Id + ".Description"); }
 
         private static string Describe(SpellPowerQuote quote, SpellEntry entry, float cost)
@@ -1889,11 +1914,6 @@ namespace Arcana
         private const uint PageOffEvent = 101;
         private const uint PageOnEvent = 102;
 
-        private const BindingFlags Methods = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly MethodInfo StartCandles = typeof(AlchemyStation).GetMethod("StartLitCandlesVFX", Methods);
-        private static readonly MethodInfo StopCandles = typeof(AlchemyStation).GetMethod("StopLitCandlesVFX", Methods);
-        private static readonly MethodInfo Extinguish = typeof(AlchemyStation).GetMethod("FireOneShotCandleExtinguishVFX", Methods);
-
         public static readonly InteractionDefinition Singleton = new Definition();
 
         [Persistable(false)]
@@ -1950,7 +1970,7 @@ namespace Arcana
                 EnterState("x", "EnterAlchemyBench");
                 AddPersistentScriptEventHandler(PageOffEvent, HidePage);
                 AddPersistentScriptEventHandler(PageOnEvent, ShowPage);
-                Candles(StartCandles);
+                Target.StartLitCandlesVFX();
                 AnimateSim("ResearchingAlchemy");
                 if (OpensGrimoire)
                 {
@@ -1962,10 +1982,16 @@ namespace Arcana
                 bool readCompleted = reading != null && reading.ClosedByMenu;
                 EndReading();
                 EndStudy();
-                if (Target != null && !Target.HasBeenDestroyed && Actor != null && !Actor.HasBeenDestroyed)
-                    AnimateSim(!OpensGrimoire && discovered ? "DiscoveryNewRecipe" : "ExitResearch");
-                Candles(StopCandles);
-                Candles(Extinguish);
+                if (Target != null && !Target.HasBeenDestroyed)
+                {
+                    if (Actor != null && !Actor.HasBeenDestroyed)
+                        AnimateSim(!OpensGrimoire && discovered ? "DiscoveryNewRecipe" : "ExitResearch");
+                    if (!Target.HasBeenDestroyed)
+                    {
+                        Target.StopLitCandlesVFX();
+                        Target.FireOneShotCandleExtinguishVFX();
+                    }
+                }
                 return OpensGrimoire ? readCompleted : finished;
             }
             finally
@@ -1980,22 +2006,11 @@ namespace Arcana
             try
             {
                 try { EndReading(); } finally { EndStudy(); }
-                if (Target != null && !Target.HasBeenDestroyed)
-                {
-                    Candles(StopCandles);
-                }
+                if (Target != null && !Target.HasBeenDestroyed) Target.StopLitCandlesVFX();
             }
             finally
             {
                 base.Cleanup();
-            }
-        }
-
-        private void Candles(MethodInfo effect)
-        {
-            if (effect != null && Target != null && !Target.HasBeenDestroyed)
-            {
-                effect.Invoke(Target, null);
             }
         }
 
@@ -2151,7 +2166,7 @@ namespace Arcana
             if (skill.IsHiddenSkill() && !skill.IsHiddenWithSkillProgress && ShowMeter != null && HideMeter != null)
             {
                 object previousMeter = Actor.SkillManager.SkillMeter;
-                ShowMeter.Invoke(Actor.SkillManager, new object[] { skill, false });
+                NativeReflection.Call(ShowMeter, Actor.SkillManager, new object[] { skill, false }, "SkillManager skill meter");
                 if (!object.ReferenceEquals(previousMeter, Actor.SkillManager.SkillMeter))
                     studyMeter = Actor.SkillManager.SkillMeter;
             }
@@ -2172,7 +2187,7 @@ namespace Arcana
             {
                 Actor.SkillManager.StopSkillGain(studySkill, rate);
                 if (meter != null && object.ReferenceEquals(meter, Actor.SkillManager.SkillMeter))
-                    HideMeter.Invoke(Actor.SkillManager, null);
+                    NativeReflection.Call(HideMeter, Actor.SkillManager, null, "SkillManager skill meter");
             }
         }
 

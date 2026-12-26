@@ -182,10 +182,17 @@ namespace Arcana
                 entry.Requirement = description + "\n\n"
                     + JournalText.Format("Arcana.Journal.Grimoire.Enchantment.Duration", entry.Duration) + "\n\n"
                     + JournalText.Format("Arcana.Journal.Grimoire.Enchantment.Ingredients", ArcanaCheats.FreeEnchanting
-                        ? JournalText.Get("Arcana.Enchant.Detail.NoIngredientsRequired") : JournalText.Get(prefix + ".Ingredients"));
+                        ? JournalText.Get("Arcana.Enchant.Detail.NoIngredientsRequired") : IngredientNames(entry.Ingredients));
                 result.Add(entry);
             }
             return result;
+        }
+
+        private static string IngredientNames(GrimoireIngredient[] ingredients)
+        {
+            string[] names = new string[ingredients.Length];
+            for (int i = 0; i < names.Length; i++) names[i] = ingredients[i].Name;
+            return string.Join(JournalText.Get("Arcana.Enchant.Detail.Separator"), names);
         }
     }
 

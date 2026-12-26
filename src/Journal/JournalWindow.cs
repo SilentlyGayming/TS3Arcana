@@ -1962,6 +1962,17 @@ namespace Arcana
         }
     }
 
+    // The only list of life states that may open the Journal; add one here once its pages are ready.
+    internal static class JournalAccess
+    {
+        internal const OccultTypes Supported = OccultTypes.Fairy | OccultTypes.Genie | OccultTypes.Witch;
+
+        internal static OccultTypes Filter(OccultTypes types)
+        {
+            return types & Supported;
+        }
+    }
+
     internal static class JournalPages
     {
         internal const int Overview = 0;
@@ -1972,7 +1983,7 @@ namespace Arcana
 
         internal static readonly JournalPage[] All =
         {
-            new JournalPage(OccultAssetData.SupportedTypes, JournalText.Get("Arcana.Journal.Tab.Overview"), ""),
+            new JournalPage(JournalAccess.Supported, JournalText.Get("Arcana.Journal.Tab.Overview"), ""),
             new JournalPage(OccultTypes.Witch | OccultTypes.Fairy | OccultTypes.Genie, JournalText.Get("Arcana.Journal.Tab.Perks"), MissingLayout),
             new JournalPage(OccultTypes.Witch | OccultTypes.Fairy | OccultTypes.Genie, JournalText.Get("Arcana.Journal.Tab.Grimoire"), "")
         };

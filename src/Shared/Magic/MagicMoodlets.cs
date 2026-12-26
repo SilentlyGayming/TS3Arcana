@@ -1,6 +1,7 @@
 namespace Arcana
 {
     using global::System.Collections.Generic;
+    using global::Sims3.Gameplay.Actors;
     using global::Sims3.Gameplay.ActorSystems;
     using global::Sims3.Gameplay.Socializing;
     using global::Sims3.SimIFace;
@@ -75,6 +76,33 @@ namespace Arcana
         {
             foreach (OccultMoodlet moodlet in all) if (moodlet.Name == name) return moodlet;
             return null;
+        }
+    }
+
+    // Moodlets that carry the name of a spell or enchantment follow Classic Names too.
+    internal static class MoodletNames
+    {
+        internal static void Refresh()
+        {
+            Sim[] sims = Sims3.Gameplay.Queries.GetObjects<Sim>();
+            Rename(FairyMoodlets.All, "Arcana.Fairy.Moodlet.", sims);
+            Rename(GenieOutcomeBuffs.All, "Arcana.Genie.WishBuff.", sims);
+        }
+
+        private static void Rename(OccultMoodlet[] moodlets, string prefix, Sim[] sims)
+        {
+            foreach (OccultMoodlet moodlet in moodlets)
+            {
+                BuffInstance template;
+                if (!BuffManager.BuffDictionary.TryGetValue((ulong)moodlet.Id, out template)) continue;
+                ((Buff.BuffData)LuckMoodlet.Info.GetValue(template.mBuff)).mBuffName = JournalText.Shown(prefix + moodlet.Name + ".Name");
+                template.mBuffName = template.mBuff.BuffName;
+                foreach (Sim sim in sims)
+                {
+                    BuffInstance active = sim == null || sim.BuffManager == null ? null : sim.BuffManager.GetElement(moodlet.Id);
+                    if (active != null) active.mBuffName = template.mBuffName;
+                }
+            }
         }
     }
 }

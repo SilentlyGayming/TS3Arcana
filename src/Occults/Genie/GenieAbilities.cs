@@ -1380,6 +1380,7 @@ namespace Arcana
             foreach (LampRetreat retreat in Active.ToArray())
             {
                 try { retreat.Release(false); }
+                catch (ResetException) { throw; }
                 catch (System.Exception error) { JournalBootstrap.ReportOnce("Ending lamp rest", error); }
             }
         }
@@ -2309,6 +2310,7 @@ namespace Arcana
             handoff.Lamp = lamp; handoff.PreviousHousehold = previous.Household.HouseholdId; handoff.ReturnQueuedAt = SimClock.CurrentTicks;
             if (sHandoffs == null) sHandoffs = WorldStateOwnership.Own("lamp", new List<LampHandoff>());
             sHandoffs.Add(handoff);
+            WishState.Wake();
             if (original != null && !original.TryToRemove(lamp)) { sHandoffs.Remove(handoff); return false; }
             bool queued = false;
             try
@@ -2336,9 +2338,11 @@ namespace Arcana
             return true;
         }
 
+        internal static bool HandingOver { get { return sHandoffs != null && sHandoffs.Count != 0; } }
+
         internal static void Tick(Sim[] sims)
         {
-            if (sHandoffs == null || sHandoffs.Count == 0) return;
+            if (!HandingOver) return;
             foreach (LampHandoff handoff in new List<LampHandoff>(sHandoffs))
             {
                 GenieLamp lamp = handoff == null ? null : handoff.Lamp;

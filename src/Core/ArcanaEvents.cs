@@ -4,6 +4,7 @@ namespace Arcana
     using global::System.Text;
     using global::Sims3.Gameplay.Abstracts;
     using global::Sims3.Gameplay.Actors;
+    using global::Sims3.SimIFace;
 
     // Receives Arcana's gameplay records. Only the optional developer package installs one.
     public interface IArcanaRecorder
@@ -36,6 +37,7 @@ namespace Arcana
             IArcanaRecorder current = recorder;
             if (current == null) return false;
             try { return current.Wants(category); }
+            catch (ResetException) { throw; }
             catch (Exception) { return false; }
         }
 
@@ -44,6 +46,7 @@ namespace Arcana
             ILinkRecorder links = recorder as ILinkRecorder;
             if (links == null) return;
             try { links.Charm(record.Id, record.ObjectId, record.Creator, owner, state); }
+            catch (ResetException) { throw; }
             catch (Exception) { }
         }
 
@@ -52,6 +55,7 @@ namespace Arcana
             ILinkRecorder links = recorder as ILinkRecorder;
             if (links == null) return;
             try { links.Link(actor, partner, carries, carries && (partner != null || SharedPower.Eligible(actor))); }
+            catch (ResetException) { throw; }
             catch (Exception) { }
         }
 
@@ -71,6 +75,10 @@ namespace Arcana
                     text.Append(pairs[i]).Append('=').Append(Value(pairs[i + 1]));
                 }
                 current.Record(category, name, correlation, text.ToString());
+            }
+            catch (ResetException)
+            {
+                throw;
             }
             catch (Exception)
             {

@@ -34,6 +34,7 @@ namespace Arcana
         internal RecurringCost Upkeep;
         internal float CooldownHours;
         internal string[] NativeTokens = new string[0];
+        internal string NameKey { get { return "Arcana.Fairy.Ability." + Id + ".Name"; } }
 
         internal FairyAbility(string id, Rank rank, string perkKey, float baseCost, bool custom)
         {
@@ -292,6 +293,13 @@ namespace Arcana
             return result;
         }
 
+        // These run as the game's own socials, so the queue would show the game's name.
+        internal static string Name(InteractionInstance interaction, string native)
+        {
+            FairyAbility ability = FairyNativeBindings.For(interaction.InteractionDefinition, interaction.Target);
+            return ability == null ? native : JournalText.Classic(ability.NameKey) ?? native;
+        }
+
         internal static bool Test(InteractionInstance interaction)
         {
             InteractionInstanceParameters parameters = interaction.GetInteractionParameters();
@@ -337,6 +345,7 @@ namespace Arcana
             mJazzGraphName = (string)type.GetField("mJazzGraphName", flags).GetValue(template);
         }
         public override bool Test() { return FairyQueuedSocial.Test(this); }
+        public override string GetInteractionName() { return FairyQueuedSocial.Name(this, base.GetInteractionName()); }
         public override ThumbnailKey GetIconKey() { return OccultActionIcons.Thumbnail(Actor); }
         protected override bool Run()
         {
@@ -348,6 +357,7 @@ namespace Arcana
     public sealed class ArcanaQueuedGift : Sims3.Gameplay.Socializing.SocialInteractionA
     {
         public override bool Test() { return FairyQueuedSocial.Test(this); }
+        public override string GetInteractionName() { return FairyQueuedSocial.Name(this, base.GetInteractionName()); }
         public override ThumbnailKey GetIconKey() { return OccultActionIcons.Thumbnail(Actor); }
         protected override bool Run()
         {
@@ -500,8 +510,7 @@ namespace Arcana
             {
                 if (Native == null) return String.Empty;
                 if (StopAbilityId != null) return JournalText.Format("Arcana.Fairy.Aura.Stop", FairyPowerGate.Name(StopAbilityId));
-                InteractionInstanceParameters original = parameters.CloneForNewInteraction(Native);
-                return Native.GetInteractionName(ref original);
+                return NativeWrapperPairs.Name(Native, ref parameters);
             }
 
             public override string[] GetPath(bool female)
@@ -834,15 +843,14 @@ namespace Arcana
             if (Native == null) return String.Empty;
             if (Grouped && FairyNativeBindings.IsWing(Native) && !(Native is OccultFairy.SetWingColor.Definition))
                 return JournalText.Get("Arcana.Fairy.WingShape");
-            return Native.GetInteractionName(actor, target, new InteractionObjectPair(Native, target));
+            return NativeWrapperPairs.Name(Native, actor, target);
         }
         public string GetInteractionName(ref InteractionInstanceParameters parameters)
         {
             if (Native == null) return String.Empty;
             if (Grouped && FairyNativeBindings.IsWing(Native) && !(Native is OccultFairy.SetWingColor.Definition))
                 return JournalText.Get("Arcana.Fairy.WingShape");
-            InteractionInstanceParameters original = parameters.CloneForNewInteraction(Native);
-            return Native.GetInteractionName(ref original);
+            return NativeWrapperPairs.Name(Native, ref parameters);
         }
         private static bool Governs(InteractionDefinition native, IActor actor, IGameObject target)
         {

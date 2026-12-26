@@ -750,10 +750,6 @@ namespace Arcana
         {
         }
 
-        internal TooltipModifier(string text, bool positive, bool neutral, bool nested, bool section, int nestedIndentLevel) : this(text, positive, neutral, nested, section, nestedIndentLevel, false)
-        {
-        }
-
         internal TooltipModifier(string text, bool positive, bool neutral, bool nested, bool section, int nestedIndentLevel, bool alignWithPreviousValue)
         {
             Text = text;
@@ -961,7 +957,7 @@ namespace Arcana
             return height;
         }
 
-        private static float Estimate(string caption, float width, float scale)
+        internal static float Estimate(string caption, float width, float scale)
         {
             float perLine = Math.Max(1f, width / (6.5f * scale));
             int lines = Math.Max(1, (int)Math.Ceiling(caption.Length / perLine));

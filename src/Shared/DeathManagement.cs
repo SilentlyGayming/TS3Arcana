@@ -164,9 +164,7 @@ namespace Arcana
                 ArcanaEvents.Write(Category, "integration", 0L, "state", integration);
                 return;
             }
-            object current = null;
-            try { current = seams.Singleton.GetValue(null); }
-            catch (Exception) { }
+            object current = seams.Singleton.GetValue(null);
             displaced = !object.ReferenceEquals(current, proxy);
             ArcanaEvents.Write(Category, "integration", 0L, "state", displaced ? "displaced" : integration,
                 "owner", current == null ? "null" : current.GetType().FullName);

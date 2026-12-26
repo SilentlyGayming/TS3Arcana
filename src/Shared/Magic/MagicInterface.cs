@@ -18,13 +18,7 @@ namespace Arcana
 
     internal static class NativeLayouts
     {
-        internal const string Settings = "SupernaturalExpandedArcanaSettings_r5";
-        internal const uint SettingsFirstTab = 0x53E01010;
-        internal const uint SettingsHeader = 0x53E01020;
-        internal const uint SettingsReset = 0x53E01021;
-        internal const uint SettingsFirstRow = 0x53E01040;
-        internal const uint SettingsRowStride = 16;
-        internal const string Journal = "SupernaturalExpandedJournalDialog_r97";
+        internal const string Journal = "SupernaturalExpandedJournalDialog_r100";
         internal const string FairyNeedsCover = "SupernaturalExpandedFairyNeedsCover_r1";
         internal const uint FairyNeedsDust = 0x53E00B02;
         internal const string HudButton = "SupernaturalExpandedJournalHudButton_r16";
@@ -78,7 +72,7 @@ namespace Arcana
         internal const uint GrimoireTierHeader = 0x53E000D7;
         internal const uint GrimoireCostHeader = 0x53E000D8;
         internal const uint GrimoireFirstColumnButton = 0x53E000D9;
-        internal const uint GrimoireTableHeader = 0x53E000DC;
+        internal const uint GrimoireTableFrame = 0x53E00430;
         internal const uint GrimoireFirstSortArrow = 0x53E000DF;
         internal const uint GrimoireFirstSortDescending = 0x53E000E2;
         internal const uint GrimoireDescriptionPanel = 0x53E000E5;
@@ -110,7 +104,8 @@ namespace Arcana
         internal const uint GrimoireScrollUp = 0x53E00152;
         internal const uint GrimoireScrollDown = 0x53E00153;
         internal const uint OverviewFrame = 0x53E00300;
-        internal const uint OverviewHeaderCell = 0x53E0030A;
+        internal const uint OverviewSection = 0x53E00400;
+        internal const uint OverviewSectionStride = 0x10;
         internal const uint OverviewHeaderTitle = 0x53E0030D;
         internal const uint OverviewRankTitle = 0x53E0031C;
         internal const uint OverviewRankText = 0x53E0031D;
@@ -304,6 +299,21 @@ namespace Arcana
                 }
                 throw;
             }
+        }
+
+        private static readonly MethodInfo Copy = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        internal static T Clone<T>(T source) where T : class
+        {
+            return (T)Copy.Invoke(source, null);
+        }
+
+        // Tuning is shared by the whole game, so changes go on a private copy.
+        internal static InteractionTuning CloneTuning(InteractionTuning source)
+        {
+            InteractionTuning copy = Clone(source);
+            if (source.Availability != null) copy.Availability = Clone(source.Availability);
+            return copy;
         }
 
         internal static object Field(FieldInfo field, object target, string member)
@@ -1078,7 +1088,7 @@ namespace Arcana
             bool keepReturn = buttons != null && buttons.Length > ReturnButton && buttons[ReturnButton] != null
                 && buttons[ReturnButton].Visible;
             PositionTop.SetValue(menu, top - 1);
-            try { Layout.Invoke(menu, new object[] { level, stack[top], keepReturn }); }
+            try { NativeReflection.Call(Layout, menu, new object[] { level, stack[top], keepReturn }, "PieMenu.SetupPieMenuButtons"); }
             finally { PositionTop.SetValue(menu, top); }
         }
     }

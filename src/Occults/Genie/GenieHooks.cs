@@ -202,7 +202,7 @@ namespace Arcana
             Quality.SetValue(canvas, reroll);
             PaintingSkill skill = sim.SkillManager == null ? null : sim.SkillManager.GetSkill<PaintingSkill>(SkillNames.Painting);
             canvas.CalculateInitialValue((skill == null ? 0 : skill.GetNumPaintingsPaintedPerSize(canvas.Size)) + 1);
-            Redraw.Invoke(canvas, null);
+            NativeReflection.Call(Redraw, canvas, null, "ImageObject.UpdatePaintingStage");
         }
 
         // Random art comes only from the plain Paint menu; still lifes, memories and saved images keep their chosen picture.
@@ -408,7 +408,8 @@ namespace Arcana
             ltr.SetLiking(liking);
             if (liking > (float)Highest.GetValue(ltr)) Highest.SetValue(ltr, liking);
             if (liking >= 0f) ltr.RemoveInteractionBit(LongTermRelationship.InteractionBits.MakeEnemy);
-            Haunting.Invoke(ltr, new object[] { relation.SimDescriptionA.CreatedSim, relation.SimDescriptionB.CreatedSim });
+            NativeReflection.Call(Haunting, ltr, new object[] { relation.SimDescriptionA.CreatedSim, relation.SimDescriptionB.CreatedSim },
+                "LongTermRelationship.UpdateHauntedSimGhostRelationship");
         }
 
         private static void Prune()
@@ -503,14 +504,17 @@ namespace Arcana
             WishRepoRequest request = new WishRepoRequest();
             request.Home = home; request.Target = item; request.Deadline = WishState.After(24f);
             sRequests.Add(request);
+            WishState.Wake();
             try { service.MakeServiceRequest(home, true, wisher.ObjectId, true); }
             catch { sRequests.Remove(request); throw; }
             return true;
         }
 
+        internal static bool Waiting { get { return sRequests != null && sRequests.Count != 0; } }
+
         internal static void Tick()
         {
-            if (sRequests == null || sRequests.Count == 0) return;
+            if (!Waiting) return;
             foreach (WishRepoRequest request in new List<WishRepoRequest>(sRequests))
             {
                 if (request == null || request.Home == null || !object.ReferenceEquals(LotManager.GetLot(request.Home.LotId), request.Home)
@@ -793,7 +797,7 @@ namespace Arcana
             if (Payment != null ? !Payment.CanStart() : legacy == null || !legacy.YouthPending) return false;
             if (!CanRun || sim.AgingState == null || sim.IsPregnant || sim.YoungAdult || Actor.BuffManager.HasTransformBuff()) return false;
             AgeDown native = AgeDown.Singleton.CreateInstance(Actor, Actor, GetPriority(), false, false) as AgeDown;
-            if (native == null || !(bool)NativePrivacy.Invoke(native, null)) return false;
+            if (native == null || !(bool)NativeReflection.Call(NativePrivacy, native, null, "AgeDown.CheckForPrivacy")) return false;
             while ((bool)AgingActive.GetValue(null))
             {
                 if (Actor.HasExitReason(ExitReason.Default) || Payment != null && !Payment.CanStart()) return false;
@@ -813,16 +817,10 @@ namespace Arcana
             bool aged = false;
             try
             {
-                aged = (bool)NativeRun.Invoke(native, null);
+                aged = (bool)NativeReflection.Call(NativeRun, native, null, "AgeDown.RunNonPersistable");
                 nativeReturned = true;
                 if (aged && sim.MidlifeCrisisManager != null) sim.MidlifeCrisisManager.ForceEndCrisis(true);
                 return aged;
-            }
-            catch (TargetInvocationException error)
-            {
-                ResetException reset = error.InnerException as ResetException;
-                if (reset != null) throw reset;
-                throw;
             }
             finally
             {
@@ -877,12 +875,18 @@ namespace Arcana
 
     internal static class WishState
     {
+        private const int QuietMinutes = 5;
         [Persistable(false)] private static AlarmHandle alarm = AlarmHandle.kInvalidHandle;
         [Persistable(false)] private static EventListener work;
+        [Persistable(false)] private static int quiet;
+
+        // Looks at the town on the next minute instead of waiting out a quiet spell.
+        internal static void Wake() { quiet = 0; }
 
         internal static WishRecord Read(SimDescription sim, bool create)
         {
             if (sim == null || sim.SkillManager == null) return null;
+            if (create) Wake();
             WishEffectSkill skill = sim.SkillManager.GetElement(WishEffectSkill.WishGuid) as WishEffectSkill;
             if (skill == null && create)
             {
@@ -905,7 +909,7 @@ namespace Arcana
 
         internal static void Start()
         {
-            Stop(); Prepare(); GenieBlessings.Start(); Tick();
+            Stop(); Prepare(); GenieBlessings.Start(); Wake(); Tick();
             alarm = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, Tick, 1f, TimeUnit.Minutes,
                 "Arcana wish effects", AlarmType.NeverPersisted, null);
             try
@@ -924,32 +928,38 @@ namespace Arcana
         private static ListenerAction OnWork(Event args)
         {
             Sim sim = args.Actor as Sim;
-            if (sim != null) Update(sim);
+            bool affected = false;
+            if (sim != null) Update(sim, ref affected);
             return ListenerAction.Keep;
         }
 
+        // Towns with no Genie, wish, or Blessing are only searched every few minutes.
         internal static void Tick()
         {
+            if (quiet > 0) { quiet--; return; }
             WishAging.Tick();
             Sim[] sims = Sims3.Gameplay.Queries.GetObjects<Sim>();
-            bool harmony = false;
+            bool harmony = false, affected = WishRepossession.Waiting || WishLamp.HandingOver;
             foreach (Sim sim in sims)
             {
-                try { if (Update(sim)) harmony = true; }
+                try { if (Update(sim, ref affected)) harmony = true; }
                 catch (ResetException) { throw; }
                 catch (Exception error) { JournalBootstrap.ReportOnce("Updating wish effects", error); }
             }
             JournalBootstrap.TryRun("Updating wish repossession", WishRepossession.Tick);
             JournalBootstrap.TryRun("Updating wish lamp handoffs", delegate { WishLamp.Tick(sims); });
             JournalBootstrap.TryRun("Updating the Blessing of Harmony", delegate { HarmonyBlessing.Sync(harmony); });
+            if (!affected) quiet = QuietMinutes - 1;
         }
 
-        private static bool Update(Sim sim)
+        private static bool Update(Sim sim, ref bool affected)
         {
             if (sim == null || sim.HasBeenDestroyed || sim.SimDescription == null || sim.BuffManager == null) return false;
-            WishBuffs.SyncExhaustion(sim, GeniePower.Read(sim.SimDescription, false));
+            GenieMagicSkill power = GeniePower.Read(sim.SimDescription, false);
+            WishBuffs.SyncExhaustion(sim, power);
             WishBuffs.Refresh(sim);
             WishEffectSkill travel = sim.SkillManager == null ? null : sim.SkillManager.GetElement(WishEffectSkill.WishGuid) as WishEffectSkill;
+            if (power != null || travel != null) affected = true;
             if (travel != null) travel.RestoreTravelBuffs(sim);
             WishRecord state = travel == null ? null : travel.Record;
             if (state == null) return false;

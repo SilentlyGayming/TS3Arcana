@@ -445,49 +445,6 @@ namespace Arcana
             cancel.Invalidate();
         }
 
-        internal static void StyleSettingsChoice(Button target, Button donor)
-        {
-            if (target == null || donor == null) return;
-            StdDrawable targetFace = Frame(target.Drawable), sourceFace = Frame(donor.Drawable);
-            CopyFace(targetFace, sourceFace);
-            if (targetFace != null && sourceFace != null)
-            {
-                UIImage normal = sourceFace[DrawableBase.ControlStates.kNormal];
-                if (normal != null)
-                    for (int i = 0; i < 8; i++)
-                    {
-                        DrawableBase.ControlStates state = (DrawableBase.ControlStates)i;
-                        targetFace[state] = sourceFace[state] ?? normal;
-                    }
-                targetFace.HitMask = sourceFace.HitMask;
-                targetFace.BevelWidth = sourceFace.BevelWidth;
-                targetFace.GlowType = sourceFace.GlowType;
-                targetFace.GlowMask = sourceFace.GlowMask;
-                targetFace.GlowScale = sourceFace.GlowScale;
-                targetFace.GlowColor = sourceFace.GlowColor;
-            }
-            if ((donor.ShadeColor.ARGB >> 24) != 0) target.ShadeColor = donor.ShadeColor;
-            target.Invalidate();
-        }
-
-        internal static void StyleSettingsTogglePair(Button enabled, Button disabled)
-        {
-            UseDonor("HUDCollectionJournalDialog", 1, delegate(WindowBase dialog)
-            {
-                Button sample = NativeLayouts.Find<Button>(dialog, NativeLayouts.CollectionOkay);
-                StyleSettingsChoice(enabled, sample);
-                StyleSettingsChoice(disabled, sample);
-            });
-        }
-
-        internal static void StyleSettingsReset(Button target)
-        {
-            UseDonor("ThreeButtonDialog", 0x10000, delegate(WindowBase dialog)
-            {
-                StyleSettingsChoice(target, NativeLayouts.Find<Button>(dialog, 2));
-            });
-        }
-
         private static void StyleCounters(Dialog journal, StdDrawable face)
         {
             foreach (OccultTree tree in JournalPages.Trees)
@@ -1014,11 +971,6 @@ namespace Arcana
         private readonly bool available;
         private readonly string displayText;
 
-        internal ModifierReading(float percent, string condition)
-            : this(percent, condition, null)
-        {
-        }
-
         internal ModifierReading(float percent, string condition, OverviewTip tip)
             : this(percent, condition, !float.IsNaN(percent) && !float.IsInfinity(percent), tip)
         {
@@ -1050,30 +1002,28 @@ namespace Arcana
         private sealed class Entry
         {
             internal readonly OccultTypes Species;
-            internal readonly string Label;
+            internal readonly string LabelKey;
             internal readonly ModifierSource Source;
 
-            internal Entry(OccultTypes species, string label, ModifierSource source)
+            internal Entry(OccultTypes species, string labelKey, ModifierSource source)
             {
                 Species = species;
-                Label = label;
+                LabelKey = labelKey;
                 Source = source;
             }
         }
 
-        private const string RegenerationKey = "Arcana.Journal.Overview.Attributes.PowerRegeneration";
+        internal const string RegenerationKey = "Arcana.Journal.Overview.Attributes.PowerRegeneration";
         private static readonly List<Entry> entries = new List<Entry>();
 
-        internal static void Register(OccultTypes species, string label, ModifierSource source)
+        internal static void Register(OccultTypes species, string labelKey, ModifierSource source)
         {
-            entries.Add(new Entry(species, label, source));
+            entries.Add(new Entry(species, labelKey, source));
         }
 
         internal static void AddRows(OverviewContext context, OverviewData data)
         {
             UIImage icon = context.Power == null ? null : context.Power.Icon;
-            string regenerationLabel = JournalText.Get(RegenerationKey);
-            string englishRegeneration = JournalText.English(RegenerationKey);
             bool reportedRegeneration = false;
             int regenerationRow = -1;
             foreach (Entry entry in entries)
@@ -1094,7 +1044,7 @@ namespace Arcana
                 }
                 catch (Exception error)
                 {
-                    JournalBootstrap.ReportOnce("Reading " + entry.Label, error);
+                    JournalBootstrap.ReportOnce("Reading " + entry.LabelKey, error);
                     continue;
                 }
 
@@ -1102,8 +1052,8 @@ namespace Arcana
                 {
                     continue;
                 }
-                bool isRegeneration = entry.Label == englishRegeneration || entry.Label == regenerationLabel;
-                string label = isRegeneration ? regenerationLabel : entry.Label;
+                bool isRegeneration = entry.LabelKey == RegenerationKey;
+                string label = JournalText.Get(entry.LabelKey);
                 string name = reading.Condition.Length == 0 ? label
                     : JournalText.Format("Arcana.Common.WithQualifier", label, reading.Condition);
                 data.Statistics.Add(new OverviewRow(icon, name, "", reading.Text, reading.Tip));
@@ -1115,7 +1065,7 @@ namespace Arcana
             }
             if (!reportedRegeneration && context.Power != null && context.Power.Available)
             {
-                data.Statistics.Add(new OverviewRow(icon, regenerationLabel, "", JournalText.Get("Arcana.Common.UnavailableValue")));
+                data.Statistics.Add(new OverviewRow(icon, JournalText.Get(RegenerationKey), "", JournalText.Get("Arcana.Common.UnavailableValue")));
                 regenerationRow = data.Statistics.Count - 1;
             }
 

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModConfiguration SchemaVersion="1" ID="SilentlyGayming.Arcana" Name="Arcana &#8212; An Occult Overhaul" Version="0.9.12.0"
+                  Description="A comprehensive Occult overhaul created by SilentlyGayming.">
+  <Tab ID="General" Name="General" NameKey="Arcana.Settings.Category.General">
+    <Category Name="General" NameKey="Arcana.Settings.Category.General">
+      <Toggle ID="AdultLethalMode" Name="Lethality Mode" Default="true" Scope="save" Owner="mod"
+              NameKey="Arcana.Settings.AdultLethalMode.Title"
+              Description="Allows various abilities to kill other Sims."
+              DescriptionKey="Arcana.Settings.AdultLethalMode.Description" />
+      <Toggle ID="ClassicNames" Name="Classic Spells &amp; Enchantments" Default="true" Scope="save" Owner="mod"
+              NameKey="Arcana.Settings.ClassicNames.Title"
+              Description="Use traditional magical names inspired by The Sims 2 for spells, enchantments and magical abilities."
+              DescriptionKey="Arcana.Settings.ClassicNames.Description" />
+      <Toggle ID="RestrictAlchemy" Name="Restrict Alchemy" Default="true" Scope="save" Owner="mod"
+              NameKey="Arcana.Settings.RestrictAlchemy.Title"
+              Description="Restricts the practice of alchemy to Witches and Fairies."
+              DescriptionKey="Arcana.Settings.RestrictAlchemy.Description" />
+      <Toggle ID="EnchantedObjectSparkles" Name="Enchanted Object Sparkles" Default="true" Scope="save" Owner="mod"
+              NameKey="Arcana.Settings.EnchantedObjectSparkles.Title"
+              Description="Active enchanted objects occasionally emit magical sparkles."
+              DescriptionKey="Arcana.Settings.EnchantedObjectSparkles.Description" />
+    </Category>
+  </Tab>
+  <Tab ID="Witches" Name="Witches" NameKey="Arcana.Settings.Category.Witches" />
+  <Tab ID="Genies" Name="Genies" NameKey="Arcana.Settings.Category.Genies" />
+  <Tab ID="Fairies" Name="Fairies" NameKey="Arcana.Settings.Category.Fairies" />
+</ModConfiguration>

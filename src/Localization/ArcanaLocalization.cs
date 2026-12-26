@@ -7,33 +7,47 @@ namespace Arcana
 
     internal static class JournalText
     {
-        private const string MissingKey = "Arcana.Common.TextUnavailable";
+        private const char NativeMark = '@';
+        private const string ClassicSuffix = ".Classic";
+        private const int NativeIdLength = 16;
 
+        // Every language table is complete at build time, so a missing string shows its key rather than nothing.
         internal static string Get(string key)
         {
+            string classic = Classic(key);
+            if (classic != null) return classic;
             string text = StringTable.GetLocalizedString(ResourceUtils.HashString64(key));
-            if (!string.IsNullOrEmpty(text) && text.Trim().Length != 0)
-            {
-                return text;
-            }
-            return English(key);
+            if (string.IsNullOrEmpty(text)) return key;
+            return text[0] == NativeMark ? Native(text) : text;
         }
 
-        internal static string English(string key)
+        // The Classic Names version of a line, or null when the setting is off or the line names no magic.
+        internal static string Classic(string key)
         {
-            return ArcanaEnglish.Lookup(key) ?? ArcanaEnglish.Lookup(MissingKey);
+            if (!ArcanaSettingsStore.ClassicNames) return null;
+            string text = StringTable.GetLocalizedString(ResourceUtils.HashString64(key + ClassicSuffix));
+            return string.IsNullOrEmpty(text) ? null : text;
         }
 
+        // The key to show for a line the game looks up itself.
+        internal static string Shown(string key) { return Classic(key) == null ? key : key + ClassicSuffix; }
+
+        // "@" + the ID of a string the game already translates + the English text to use without it.
+        private static string Native(string text)
+        {
+            ulong id;
+            if (text.Length <= NativeIdLength + 1 || !ulong.TryParse(text.Substring(1, NativeIdLength),
+                NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out id)) return text;
+            string official = StringTable.GetLocalizedString(id);
+            return string.IsNullOrEmpty(official) ? text.Substring(NativeIdLength + 1) : official;
+        }
+
+        // A translation with broken placeholders is shown as written instead of stopping the page.
         internal static string Format(string key, params object[] values)
         {
-            try
-            {
-                return string.Format(CultureInfo.CurrentCulture, Get(key), values);
-            }
-            catch (FormatException)
-            {
-                return string.Format(CultureInfo.CurrentCulture, English(key), values);
-            }
+            string text = Get(key);
+            try { return string.Format(CultureInfo.CurrentCulture, text, values); }
+            catch (FormatException) { return text; }
         }
     }
 

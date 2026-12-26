@@ -13,7 +13,6 @@ namespace Arcana
     using global::Sims3.Gameplay.EventSystem;
     using global::Sims3.Gameplay.Interactions;
     using global::Sims3.Gameplay.Objects.Alchemy;
-    using global::Sims3.Gameplay.Objects.RabbitHoles;
     using global::Sims3.Gameplay.Skills;
     using global::Sims3.Gameplay.Socializing;
     using global::Sims3.Gameplay.Utilities;
@@ -28,7 +27,7 @@ namespace Arcana
         private static readonly Dictionary<ulong, WeakReference> practice = new Dictionary<ulong, WeakReference>();
         private static EventListener instantiated, householdSelected;
         private static EventListener practiced, practicedForTips;
-        private static EventListener bought;
+        private static EventListener bought, pickedUp;
         private static EventListener becameOccult, addedOccult;
         private static EventListener enchantedBuff, enchantedDream, enchantedHarvest, enchantedInventory;
         private static AlarmHandle upkeep = AlarmHandle.kInvalidHandle;
@@ -51,10 +50,7 @@ namespace Arcana
         internal static void Start()
         {
             if (!GameUtils.IsInstalled(ProductVersion.EP7))
-            {
-                foreach (CityHall hall in Sims3.Gameplay.Queries.GetObjects<CityHall>()) ArcanaSettingsAccess.Install(hall);
                 return;
-            }
 
             MagicRecovery.RegisterFizzle();
             FairyMoodlets.Register();
@@ -66,6 +62,7 @@ namespace Arcana
             RemoveListener(ref practiced);
             RemoveListener(ref practicedForTips);
             RemoveListener(ref bought);
+            RemoveListener(ref pickedUp);
             RemoveListener(ref becameOccult);
             RemoveListener(ref addedOccult);
             GrimoireSupply.Clear();
@@ -85,6 +82,7 @@ namespace Arcana
             practiced = EventTracker.AddListener(EventTypeId.kPracticedSpellcasting, OnPractice);
             practicedForTips = EventTracker.AddListener(EventTypeId.kPracticedSpellcastingForTips, OnPractice);
             bought = EventTracker.AddListener(EventTypeId.kBoughtObject, OnBought);
+            pickedUp = EventTracker.AddListener(EventTypeId.kInventoryObjectAdded, OnPickedUp);
             becameOccult = EventTracker.AddListener(EventTypeId.kBecameOccult, OnBecameOccult);
             addedOccult = EventTracker.AddListener(EventTypeId.kBeAnOccult, OnAddedOccult);
             enchantedBuff = EventTracker.AddListener(EventTypeId.kGotBuff, EnchantmentEffects.OnBuff);
@@ -117,6 +115,7 @@ namespace Arcana
             RemoveListener(ref practiced);
             RemoveListener(ref practicedForTips);
             RemoveListener(ref bought);
+            RemoveListener(ref pickedUp);
             RemoveListener(ref becameOccult);
             RemoveListener(ref addedOccult);
             GrimoireSupply.Clear();
@@ -212,6 +211,7 @@ namespace Arcana
             Sim sim = args.Actor as Sim ?? args.TargetObject as Sim;
             if (sim != null)
             {
+                WishState.Wake();
                 JournalBootstrap.RunLater(delegate
                 {
                     if (sim.HasBeenDestroyed) return;
@@ -288,6 +288,13 @@ namespace Arcana
             return ListenerAction.Keep;
         }
 
+        // New books reach Sims from shops, rewards and careers without being placed or bought.
+        private static ListenerAction OnPickedUp(Event args)
+        {
+            JournalBootstrap.TryRun("Restricting alchemy", delegate { AlchemyAccess.Install(args.TargetObject as Sims3.Gameplay.Abstracts.GameObject); });
+            return ListenerAction.Keep;
+        }
+
         private static void QueueRegistration(ulong id, Sims3.Gameplay.Abstracts.GameObject target)
         {
             if (!registrationActive || id == 0UL) return;
@@ -326,12 +333,6 @@ namespace Arcana
         private static void InstallInteractions(Sims3.Gameplay.Abstracts.GameObject target)
         {
             if (target is AlchemyStation) SpellStudyStations.Install((AlchemyStation)target);
-            else if (target is CityHall)
-            {
-                try { ArcanaSettingsAccess.Install((CityHall)target); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Adding City Hall settings", error); }
-            }
             SpellKnowledgeGates.InstallFor(target);
         }
 
@@ -570,19 +571,18 @@ namespace Arcana
 
     internal static class MotiveDecay
     {
-        private static readonly MethodInfo CloneMethod = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo DecayCurve = typeof(MotiveTuning).GetField("mMotiveDecayCurve", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo BuffTriggers = typeof(MotiveTuning).GetField("mBuffTriggers", BindingFlags.Instance | BindingFlags.NonPublic);
 
         internal static MotiveTuning Scaled(MotiveTuning original, float factor)
         {
-            MotiveTuning adjusted = (MotiveTuning)CloneMethod.Invoke(original, null);
+            MotiveTuning adjusted = NativeReflection.Clone(original);
             if (original.DecayType == DecayType.VariableDecayByMoodlet && original.BuffTriggers != null)
             {
                 List<MotiveTuning.MotiveBuffTrigger> triggers = new List<MotiveTuning.MotiveBuffTrigger>();
                 foreach (MotiveTuning.MotiveBuffTrigger item in original.BuffTriggers)
                 {
-                    MotiveTuning.MotiveBuffTrigger copy = (MotiveTuning.MotiveBuffTrigger)CloneMethod.Invoke(item, null);
+                    MotiveTuning.MotiveBuffTrigger copy = NativeReflection.Clone(item);
                     if (copy.mDecay > 0f)
                     {
                         copy.mDecay *= factor;

@@ -25,7 +25,7 @@ from arcana_packaging import Key, LAYO, S3SA, STBL, XML, fnv64, index, read, wri
 from arcana_resources import IMAGE, TREES, icons, replacement_payloads, thumbnail_payloads
 from arcana_dependencies import REQUIRED, prepare_references, validated_references, validate_fairy_native_contract, module_name, read_types
 from arcana_ui import generate_hud_keys, hud_resources, status_resources, life_state_resources, action_resources, layouts, ui_image_resources, clown_icons, enchantment_moodlet_icons
-from arcana_localization import generate_english, read_table, locale_resources
+from arcana_localization import read_table, locale_resources
 from arcana_objects import station_resources, grimoire_object_resources
 from arcana_animations import fairy_resources, enchantment_resources, grimoire_animation_resources, check_no_overrides
 
@@ -37,6 +37,8 @@ ASSEMBLY = "Arcana"
 BOOTSTRAP = ASSEMBLY + ".JournalBootstrap"
 ASSEMBLY_KEY = Key(S3SA, 0, fnv64(ASSEMBLY))
 TUNING_KEY = Key(XML, 0, fnv64(BOOTSTRAP))
+MCM_ID = "SilentlyGayming.Arcana"
+MCM_KEY = Key(XML, 0x004D434D, fnv64(MCM_ID))
 TUNING = Path(__file__).resolve().parents[2] / "src" / "Core" / "JournalBootstrap.xml"
 
 
@@ -147,7 +149,8 @@ def package(dll_path, package_path):
                                     b"GrimoireDiagnostics", b"EnchantTrace", b"DebugVisit", b"DebugDismiss", b"DebugStatus")):
         raise ValueError("Development commands or diagnostics found in the release DLL. Rebuild from release sources.")
     validate_tuning(tuning)
-    resources = [(ASSEMBLY_KEY, script_resource(dll)), (TUNING_KEY, tuning)] + content_resources()
+    resources = [(ASSEMBLY_KEY, script_resource(dll)), (TUNING_KEY, tuning),
+                 (MCM_KEY, (PROJECT / "assets" / "MCM" / f"{MCM_ID}.mcm.xml").read_bytes())] + content_resources()
     package_path = Path(package_path)
     package_path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=package_path.parent, suffix=".package.tmp", delete=False) as temp:
@@ -213,14 +216,9 @@ def build(args):
             if hashlib.sha256(data).hexdigest() != hashes[name]:
                 raise ValueError(f"{paths[name]} changed while preparing the build. Run the build again.")
             (ref_dir / name).write_bytes(data)
-        generated = (
-            (Path("Shared/OccultAssetData.g.cs"), generate_hud_keys),
-            (Path("Localization/ArcanaEnglish.g.cs"), generate_english),
-        )
-        for relative_path, generate in generated:
-            path = staging / relative_path
-            generate(path)
-            sources[relative_path] = path
+        hud_keys = Path("Shared/OccultAssetData.g.cs")
+        generate_hud_keys(staging / hud_keys)
+        sources[hud_keys] = staging / hud_keys
 
         dll = staging / (ASSEMBLY + ".dll")
         staged_package = staging / PACKAGE

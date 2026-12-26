@@ -182,7 +182,7 @@ namespace Arcana
             if (ability == null || Name(native) != Aura) return native;
             System.Reflection.FieldInfo field = Field(native.GetType(), "mLevelRequired");
             if (field == null) return native;
-            InteractionDefinition copy = (InteractionDefinition)NativeSpellCosts.CloneMethod.Invoke(native, null);
+            InteractionDefinition copy = NativeReflection.Clone(native);
             field.SetValue(copy, 0);
             return copy;
         }
@@ -200,7 +200,7 @@ namespace Arcana
                 case Trick: field = "kTrickAvailableLevel"; break;
                 case Social:
                 case BestowGift:
-                    owner = typeof(OccultFairy).GetNestedType("FairySocialPlayTrick", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    owner = typeof(OccultFairy.FairySocialPlayTrick);
                     switch (ability.Id)
                     {
                         case "flight_of_felicity": field = "kRequiredleLevelForFlightOfFelicity"; break;
@@ -327,10 +327,8 @@ namespace Arcana
             if (opened.ContainsValue(tuning)) return tuning;
             InteractionTuning copy;
             if (opened.TryGetValue(tuning, out copy)) return copy;
-            copy = (InteractionTuning)NativeSpellCosts.CloneMethod.Invoke(tuning, null);
-            Availability availability = (Availability)NativeSpellCosts.CloneMethod.Invoke(tuning.Availability, null);
-            availability.SkillThresholdType = SkillNames.None;
-            copy.Availability = availability;
+            copy = NativeReflection.CloneTuning(tuning);
+            copy.Availability.SkillThresholdType = SkillNames.None;
             opened.Add(tuning, copy);
             return copy;
         }
@@ -345,12 +343,10 @@ namespace Arcana
                 || !tuning.Availability.RequiredTraits.Contains(TraitNames.FairyQueen)) return tuning;
             InteractionTuning copy;
             if (openedWings.TryGetValue(tuning, out copy)) return copy;
-            copy = (InteractionTuning)NativeSpellCosts.CloneMethod.Invoke(tuning, null);
-            Availability availability = (Availability)NativeSpellCosts.CloneMethod.Invoke(tuning.Availability, null);
-            List<TraitNames> requiredTraits = new List<TraitNames>(availability.RequiredTraits);
+            copy = NativeReflection.CloneTuning(tuning);
+            List<TraitNames> requiredTraits = new List<TraitNames>(tuning.Availability.RequiredTraits);
             requiredTraits.RemoveAll(delegate(TraitNames trait) { return trait == TraitNames.FairyQueen; });
-            availability.RequiredTraits = requiredTraits.Count == 0 ? null : requiredTraits;
-            copy.Availability = availability;
+            copy.Availability.RequiredTraits = requiredTraits.Count == 0 ? null : requiredTraits;
             openedWings.Add(tuning, copy);
             return copy;
         }

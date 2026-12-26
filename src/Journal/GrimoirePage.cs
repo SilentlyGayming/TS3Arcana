@@ -102,12 +102,7 @@ namespace Arcana
         {
             if (id == "genie_ensorcel") return BuffDuration(BuffNames.Ensorcelled, ensorcelMultiplier);
             if (id == "genie_meal") return Duration("Meal");
-            if (id == "genie_enchant_home")
-            {
-                FieldInfo field = typeof(Lot).GetField("kEnchantmentDuration", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                if (field != null) return Minutes(Convert.ToSingle(field.GetValue(null)));
-                return Duration("Active");
-            }
+            if (id == "genie_enchant_home") return Minutes(Lot.kEnchantmentDuration);
             return Duration("Instant");
         }
         internal static string FairyDuration(string id)
@@ -145,11 +140,6 @@ namespace Arcana
         internal bool Permanent;
         internal bool TierAvailable = true;
         internal string CostCaption;
-
-        internal GrimoireEntry(string id, string name, string tierName, int tierOrder, float energyCost)
-            : this(id, name, tierName, tierOrder, energyCost, null)
-        {
-        }
 
         internal GrimoireEntry(string id, string name, string tierName, int tierOrder, float energyCost, string description)
             : this(id, name, tierName, tierOrder, energyCost, description, null)
@@ -234,7 +224,7 @@ namespace Arcana
         private readonly Button[] tabs = new Button[CategoryCount];
         private readonly Window[] icons = new Window[CategoryCount];
         private readonly Text[] captions = new Text[CategoryCount];
-        private readonly Window tableHeader;
+        private readonly SectionFrame tableFrame;
         private readonly Window listPanel;
         private readonly Window listBody;
         private readonly Window descriptionPanel;
@@ -349,8 +339,7 @@ namespace Arcana
                 captionWidths[i] = measured > 1f ? (float)Math.Ceiling(measured) : CaptionWidths[i];
             }
 
-            tableHeader = journal.Control<Window>(NativeLayouts.GrimoireTableHeader);
-            tableHeader.IgnoreMouse = true;
+            tableFrame = new SectionFrame(journal, NativeLayouts.GrimoireTableFrame);
             listPanel = journal.Control<Window>(NativeLayouts.GrimoireListPanel);
             listBody = journal.Control<Window>(NativeLayouts.GrimoireListBody);
             listBody.IgnoreMouse = true;
@@ -1009,7 +998,7 @@ namespace Arcana
                 icons[i].Visible = show;
                 captions[i].Visible = show;
             }
-            tableHeader.Visible = show;
+            tableFrame.Show(show);
             listPanel.Visible = show;
             listBody.Visible = show;
             descriptionPanel.Visible = show;
@@ -1061,7 +1050,8 @@ namespace Arcana
             journal.Place(listBody, outlineLeft + 1f, bodyTop, outlineWidth - 2f, PaneTop + paneHeight + OutlineBottomExtra - bodyTop - 1f);
 
             float headerX = margin;
-            journal.Place(tableHeader, headerX, headY + 1f, tableWidth, HeaderHeight - 1f);
+            tableFrame.Place(NativeLayouts.Box(outlineLeft, listTop, outlineWidth, outlineHeight),
+                NativeLayouts.Box(headerX, headY + 1f, tableWidth, HeaderHeight - 1f), journal.LayoutScale);
             scrollbarLeft = margin + paneWidth - ScrollWidth;
             float usableWidth = tableWidth;
             float typeWidth = Enchantments ? usableWidth * 0.11f : 0f;

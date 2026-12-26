@@ -351,7 +351,7 @@ namespace Arcana
     internal static class GhostGraves
     {
         // Never choose between two graves claiming the same Sim.
-        internal static IEnumerable<Urnstone> Available()
+        internal static List<Urnstone> Available()
         {
             Dictionary<ulong, Urnstone> graves = new Dictionary<ulong, Urnstone>();
             foreach (Urnstone grave in Sims3.Gameplay.Queries.GetObjects<Urnstone>())
@@ -360,8 +360,10 @@ namespace Arcana
                 ulong id = grave.DeadSimsDescription.SimDescriptionId;
                 if (id != 0) graves[id] = graves.ContainsKey(id) ? null : grave;
             }
+            List<Urnstone> ready = new List<Urnstone>();
             foreach (Urnstone grave in graves.Values)
-                if (Ready(grave)) yield return grave;
+                if (Ready(grave)) ready.Add(grave);
+            return ready;
         }
 
         internal static bool Ready(Urnstone grave)

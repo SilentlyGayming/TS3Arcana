@@ -133,6 +133,10 @@ namespace Arcana
                 closing.Dispose();
                 RefreshPerkPoints();
             }
+            catch (ResetException)
+            {
+                throw;
+            }
             catch (Exception error)
             {
                 Report("Closing Supernatural Journal", error);
@@ -254,7 +258,7 @@ namespace Arcana
             }
 
             ObjectGuid id;
-            if (SimIdentity.ReadOccults(model, out id) == OccultTypes.None)
+            if (JournalAccess.Filter(SimIdentity.ReadOccults(model, out id)) == OccultTypes.None)
             {
                 RestoreName();
                 ReleaseButton(panelGone || (panel != null && panel.Disposed));
@@ -753,6 +757,9 @@ namespace Arcana
 
     internal static class SimologyRow
     {
+        // The native divider sits 8 units before the Traits grid when the Family Tree button is 36 units wide.
+        private const float DividerShare = 8f / 36f;
+
         internal static float Inset(float buttonWidth)
         {
             return buttonWidth / 6f;
@@ -761,7 +768,7 @@ namespace Arcana
         internal static bool TryJournalLeft(float familyLeft, float buttonWidth, float traitsLeft, out float journalLeft)
         {
             float inset = Inset(buttonWidth);
-            journalLeft = traitsLeft - inset - buttonWidth;
+            journalLeft = traitsLeft - buttonWidth * DividerShare - inset - buttonWidth;
             return buttonWidth > 0f && !float.IsInfinity(journalLeft)
                 && journalLeft >= familyLeft + buttonWidth + inset;
         }

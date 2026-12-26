@@ -393,15 +393,12 @@ namespace Arcana
 
     internal static class WeatherStoneTuning
     {
-        private static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
-
         internal static InteractionTuning ForGenies(InteractionTuning source)
         {
             if (source == null) throw new ArgumentNullException("source");
-            InteractionTuning copy = (InteractionTuning)Clone.Invoke(source, null);
-            if (source.Availability != null)
+            InteractionTuning copy = NativeReflection.CloneTuning(source);
+            if (copy.Availability != null)
             {
-                copy.Availability = (Availability)Clone.Invoke(source.Availability, null);
                 copy.Availability.OccultRestrictionType = OccultRestrictionType.Inclusive;
                 copy.Availability.OccultRestrictions = Sims3.UI.Hud.OccultTypes.Genie;
             }
