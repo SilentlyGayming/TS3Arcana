@@ -430,7 +430,7 @@ namespace Arcana
                     state.PruneTimers(now);
                     if (sim.IsSelectable || state.Timer(EnchantedGrove.EndsKey) <= now) EnchantedGrove.Resume(sim);
                     if (state.Timer(AbsorbEndsKey) == 0) state.SetValue(AbsorbBonusKey, 0f);
-                    FairyNeeds.Refresh(sim, rules.Fairy.Feeling);
+                    FairyNeeds.Refresh(sim, rules.Fairy);
                     refreshedNeeds[sim] = true;
                     float power = Get(sim, rules);
                     float change = HourlyRate(sim, rules) * minutes / 60f;

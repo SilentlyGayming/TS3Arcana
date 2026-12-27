@@ -7,6 +7,7 @@ namespace Arcana
     using global::Sims3.Gameplay.ActorSystems;
     using global::Sims3.Gameplay.Actors;
     using global::Sims3.Gameplay.Autonomy;
+    using global::Sims3.Gameplay.CAS;
     using global::Sims3.SimIFace;
     using global::Sims3.UI;
     using global::Sims3.UI.Hud;
@@ -16,12 +17,6 @@ namespace Arcana
     {
         private static readonly CommodityKind[] Held = { CommodityKind.Hunger, CommodityKind.Bladder };
         private static readonly FieldInfo Disabled = typeof(Motive).GetField("mInstanceDisabled", NativeReflection.Instance);
-        internal static bool Active(Sim sim)
-        {
-            return sim != null && !sim.HasBeenDestroyed && sim.SimDescription != null && FairyPower.IsFairy(sim)
-                && FairyPerkLayer.Read(FairyProgressStore.Ledger.ReadCommitted(sim.SimDescription)).Feeling;
-        }
-
         internal static bool ActiveForHud(Sim sim)
         {
             if (!PerkLedger.WorldReady || sim == null || sim.HasBeenDestroyed || sim.SimDescription == null || !FairyPower.IsFairy(sim)) return false;
@@ -45,13 +40,15 @@ namespace Arcana
         internal static void Refresh(Sim sim)
         {
             if (sim == null || sim.HasBeenDestroyed || sim.SimDescription == null || sim.Motives == null) return;
-            Refresh(sim, Active(sim));
+            Refresh(sim, FairyPerkLayer.Read(FairyPower.IsFairy(sim) ? FairyProgressStore.Ledger.ReadCommitted(sim.SimDescription) : null));
         }
-        internal static void Refresh(Sim sim, bool active)
+        internal static void Refresh(Sim sim, FairyRules rules)
         {
             if (sim == null || sim.HasBeenDestroyed || sim.SimDescription == null || sim.Motives == null) return;
-            SpellKnowledgeSkill state = FairyPower.Read(sim.SimDescription, active);
+            bool active = rules.Feeling;
+            SpellKnowledgeSkill state = FairyPower.Read(sim.SimDescription, active || rules.Changeling);
             if (state == null) return;
+            FairyAging.Refresh(sim, state, rules.Changeling);
             foreach (CommodityKind kind in Held)
             {
                 Motive motive = sim.Motives.GetMotive(kind);
@@ -93,6 +90,47 @@ namespace Arcana
                 ? new[] { BuffNames.Hungry, BuffNames.VeryHungry, BuffNames.Starving }
                 : new[] { BuffNames.HasToPee, BuffNames.ReallyHasToPee };
             foreach (BuffNames id in buffs) sim.BuffManager.RemoveElement(id);
+        }
+    }
+
+    // Changeling stops aging with the Age Freeze Potion's native flag, which the game saves, carries through travel and shows as "Never".
+    internal static class FairyAging
+    {
+        internal const string OwnedKey = "changeling_aging_owned";
+
+        internal static void Refresh(Sim sim, SpellKnowledgeSkill state, bool active)
+        {
+            SimDescription description = sim.SimDescription;
+            if (active)
+            {
+                if (!description.AgingEnabled || (description.AgingState != null && description.AgingState.IsAgingInProgress())) return;
+                state.SetValue(OwnedKey, 1f);
+                description.AgingEnabled = false;
+            }
+            else
+            {
+                if (state.Value(OwnedKey) == 0f) return;
+                state.SetValue(OwnedKey, 0f);
+                if (description.AgingEnabled || FrozenElsewhere(description)) return;
+                description.AgingEnabled = true;
+            }
+            Sims3.Gameplay.UI.HudModel hud = Responder.Instance.HudModel as Sims3.Gameplay.UI.HudModel;
+            if (hud != null) hud.OnSimAgeChanged(sim.ObjectId);
+        }
+
+        // The potion marks its own freeze with this trait, and the dead do not age.
+        private static bool FrozenElsewhere(SimDescription description)
+        {
+            return description.TraitManager.HasElement(TraitNames.ForeverYoung)
+                || (description.DeathStyle != SimDescription.DeathType.None && !description.IsPlayableGhost);
+        }
+
+        // Travel copies the flag onto the home Sim without telling that world's aging manager.
+        internal static void ApplyTravel(Sim sim)
+        {
+            if (!FairyPower.IsFairy(sim)) return;
+            sim.SimDescription.mbAgingEnabledPushedToAgingManager = false;
+            sim.SimDescription.PushAgingEnabledToAgingManager();
         }
     }
 

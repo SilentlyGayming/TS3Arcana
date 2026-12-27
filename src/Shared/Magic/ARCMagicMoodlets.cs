@@ -79,23 +79,17 @@ namespace Arcana
         }
     }
 
-    // Moodlets that carry the name of a spell or enchantment follow Classic Names too.
+    // Moodlets that carry the name of an enchantment follow Classic Names too.
     internal static class MoodletNames
     {
         internal static void Refresh()
         {
             Sim[] sims = Sims3.Gameplay.Queries.GetObjects<Sim>();
-            Rename(FairyMoodlets.All, "Arcana.Fairy.Moodlet.", sims);
-            Rename(GenieOutcomeBuffs.All, "Arcana.Genie.WishBuff.", sims);
-        }
-
-        private static void Rename(OccultMoodlet[] moodlets, string prefix, Sim[] sims)
-        {
-            foreach (OccultMoodlet moodlet in moodlets)
+            foreach (OccultMoodlet moodlet in FairyMoodlets.All)
             {
                 BuffInstance template;
                 if (!BuffManager.BuffDictionary.TryGetValue((ulong)moodlet.Id, out template)) continue;
-                ((Buff.BuffData)LuckMoodlet.Info.GetValue(template.mBuff)).mBuffName = JournalText.Shown(prefix + moodlet.Name + ".Name");
+                ((Buff.BuffData)LuckMoodlet.Info.GetValue(template.mBuff)).mBuffName = JournalText.Shown("Arcana.Fairy.Moodlet." + moodlet.Name + ".Name");
                 template.mBuffName = template.mBuff.BuffName;
                 foreach (Sim sim in sims)
                 {

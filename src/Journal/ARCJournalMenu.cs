@@ -1232,6 +1232,9 @@ namespace Arcana
         private const float TabLeft = 41f;
         private const float TabGap = 9f;
         private const float TabHeight = 43f;
+        private const float SelectedTabRise = 3f;
+        private static readonly Color SelectedTabColor = new Color(0xFFFFFFFF);
+        private static readonly Color UnselectedTabColor = new Color(0xFF8FA9D3);
         private const float CloseSize = 56f;
         private const float CancelSize = 29f;
         private const float CloseCenterX = 41f;
@@ -2093,6 +2096,11 @@ namespace Arcana
             for (int i = 0; i < tabs.Length; i++)
             {
                 tabs[i].Selected = i == page;
+                float rise = i == page ? SelectedTabRise : 0f;
+                Rect area = placements[tabs[i]];
+                Place(tabs[i], area.TopLeft.x, TabTop - rise, area.Width, TabHeight + rise);
+                tabs[i].ShadeColor = i == page ? SelectedTabColor : UnselectedTabColor;
+                tabs[i].Invalidate();
             }
             bool twoNotch = page == JournalPages.Perks;
             cancel.Visible = twoNotch;

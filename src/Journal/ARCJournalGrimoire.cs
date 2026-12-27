@@ -36,7 +36,6 @@ namespace Arcana
 
         internal string TierName { get { return Tier < 0 ? String.Empty : JournalText.Numeral(Tier + 1); } }
         internal string Duration { get { return Details == null ? String.Empty : Details.Duration; } }
-        internal string Tooltip { get { return Details == null ? String.Empty : Details.Explain(Description); } }
 
         internal string CostText
         {
@@ -68,13 +67,6 @@ namespace Arcana
         internal float CooldownHours;
         internal Rank? UnlockRank;
         internal Perk UnlockPerk;
-
-        internal string Explain(string description)
-        {
-            if (Duration.Length != 0) description += "\n\n" + JournalText.Format("Arcana.Journal.Grimoire.Enchantment.Duration", Duration);
-            if (Upkeep.Active) description += "\n\n" + JournalText.Format("Arcana.Journal.Grimoire.Cost.Upkeep", MagicCostRules.Number(Upkeep.Amount), MagicCostRules.Number(Upkeep.Minutes));
-            return description;
-        }
 
         internal static bool Same(AbilityDetails first, AbilityDetails second)
         {
@@ -571,7 +563,6 @@ namespace Arcana
                 GrimoireEntry entry = items[index];
                 rowNames[i].Caption = entry.Name;
                 rowTypes[i].Caption = entry.ObjectType;
-                rowButtons[i].TooltipText = ShowsIngredients ? String.Empty : entry.Tooltip;
                 rowTiers[i].Caption = entry.TierName;
                 rowTiers[i].TextColor = ColorForTier(entry, TextColor);
                 rowCosts[i].Caption = entry.CostText;
@@ -714,7 +705,6 @@ namespace Arcana
             descriptionCostValue.TextColor = entry == null ? MutedColor : ColorForCost(entry);
             descriptionText.Caption = entry == null ? String.Empty
                 : ShowsIngredients || category == (int)SpellCategory.Ability ? entry.Description : ShortenDescription(entry.Description);
-            descriptionText.TooltipText = entry == null || ShowsIngredients ? String.Empty : entry.Tooltip;
             ingredientHeading.Visible = visible && ShowsIngredients && entry != null;
             descriptionDuration.Caption = JournalText.Get("Arcana.Journal.Grimoire.Details.DurationLabel");
             descriptionDuration.Visible = visible && entry != null && !String.IsNullOrEmpty(entry.Duration);

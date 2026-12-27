@@ -30,7 +30,6 @@ namespace Arcana
         internal const string ChoiceShortDescriptionCell = "SupernaturalExpandedChoiceShortDescriptionCell_r1";
         internal const string AbsorbBenefit = "SupernaturalExpandedAbsorbBenefit_r1";
         internal const string ChoiceDetailRun = "SupernaturalExpandedChoiceDetailRun_r3";
-        internal const string EnchantmentTooltipFooter = "SupernaturalExpandedEnchantmentTooltipFooter_r1";
         internal const string ChoiceListBackground = "SupernaturalExpandedChoiceListBackground_r1";
         internal const string ChoiceSortHeader = "SupernaturalExpandedChoiceSortHeader_r1";
         internal const uint ChoiceFirstSortButton = 0x53E00A11;
@@ -363,7 +362,6 @@ namespace Arcana
     internal interface IAbilityChoiceDetails
     {
         List<ChoiceRun> Details { get; }
-        string Reason { get; }
     }
 
     internal interface IAbilityChoiceOrder
@@ -422,6 +420,7 @@ namespace Arcana
             this.source = source;
             this.filterMode = filterMode;
             shown = choices;
+            bool enchantment = template is EnchantmentChoice || template is EnchantedChoice || template is InfusionChoice;
             detailed = source != null && template is IAbilityChoiceDetails;
             if (mModalDialogWindow == null) throw new InvalidOperationException("Lifetime Rewards layout is unavailable.");
             table = mModalDialogWindow.GetChildByID(0x03e4e810, true) as TableContainer;
@@ -480,7 +479,7 @@ namespace Arcana
                 float width = metadata == null ? (first ? 260f : 450f) : ColumnWidths[Math.Min(columnIndex, 2)];
                 column.Area = new Rect(left, 0f, left + width, 28f);
                 column.HeaderCaptionId = first ? columnKey : extra ? metadata.ColumnKey : "Arcana.Fairy.Absorb.DescriptionColumn";
-                column.HeaderTooltipTextId = column.HeaderCaptionId;
+                column.HeaderTooltipTextId = enchantment ? null : column.HeaderCaptionId;
                 column.Sortable = false;
                 column.LayoutName = metadata == null ? (first ? NativeLayouts.AbsorbNameCell : NativeLayouts.AbsorbDescriptionCell)
                     : first ? NativeLayouts.ChoiceShortNameCell : extra ? NativeLayouts.ChoiceMetadataCell : NativeLayouts.ChoiceShortDescriptionCell;
@@ -488,7 +487,8 @@ namespace Arcana
             }
             if (columnIndex != columns) throw new InvalidOperationException("The choice table has an unexpected column count.");
             accept.Caption = JournalText.Get(acceptKey);
-            accept.TooltipText = accept.Caption;
+            accept.TooltipText = enchantment ? String.Empty : accept.Caption;
+            if (enchantment) close.TooltipText = String.Empty;
             accept.Enabled = false;
             accept.Click += OnAccept;
             close.Click += OnCancel;
@@ -591,7 +591,7 @@ namespace Arcana
             filter.ValueList.Add(JournalText.Get("Arcana.Enchant.Filter.All"), ChoiceFilter.All);
             filter.VisibleValuesCount = 3;
             filter.CurrentSelection = (uint)filterMode;
-            filter.TooltipText = JournalText.Get("Arcana.Enchant.Filter.Tooltip");
+            filter.TooltipText = String.Empty;
             filter.Visible = true;
             filter.SelectionChange += OnFilter;
         }
@@ -718,8 +718,6 @@ namespace Arcana
                 for (int cell = 0; cell < columns; cell++)
                 {
                     row.CellWindows[cell].ShadeColor = new Color(DimShade);
-                    IAbilityChoiceDetails details = choice as IAbilityChoiceDetails;
-                    row.CellWindows[cell].TooltipText = details == null ? String.Empty : details.Reason;
                     DimLabels(row.CellWindows[cell]);
                     FixedMoodletDescription text = row.CellControllers[cell] as FixedMoodletDescription;
                     if (text != null) text.Color = new Color(DimText);
@@ -748,8 +746,6 @@ namespace Arcana
                 return;
             }
             IAbilityChoiceDetails details = selected as IAbilityChoiceDetails;
-            string reason = details == null ? null : details.Reason;
-            accept.TooltipText = accept.Enabled || String.IsNullOrEmpty(reason) ? accept.Caption : reason;
             benefit.Visible = false;
             benefit.Caption = String.Empty;
             PaintRuns(details);
@@ -1105,8 +1101,6 @@ namespace Arcana
         private static readonly Type MotivesPanelType = typeof(HudController).Assembly.GetType("Sims3.UI.Hud.MotivesPanel");
         private static readonly MethodInfo MotivesPanelInstance = NativeReflection.Getter(MotivesPanelType, "Instance", NativeReflection.Static);
         private static readonly Dictionary<OccultTypes, UIImage> icons = new Dictionary<OccultTypes, UIImage>();
-        private static UIImage nativeIcon;
-        private static bool hudReplaced;
         private Window glyph;
         private ImageDrawable glyphImage;
         private IconDrawable glyphIcon;
@@ -1342,13 +1336,8 @@ namespace Arcana
                 glyphImage = glyph.Drawable as ImageDrawable;
                 glyphIcon = glyph.Drawable as IconDrawable;
                 originalImage = ReadIcon(glyph);
-                if (nativeIcon == null && NativeUi.HasImage(originalImage))
-                {
-                    nativeIcon = originalImage;
-                }
                 originalIconShade = glyph.ShadeColor;
                 SetIcon(replacement);
-                hudReplaced = true;
                 glyph.ShadeColor = new Color(0xFFFFFFFF);
                 glyph.Invalidate();
             }
@@ -1408,29 +1397,14 @@ namespace Arcana
             }
 
             ResourceKey key;
-            if (OccultAssetData.TryGetIcon(type, out key))
+            if (!OccultAssetData.TryGetIcon(type, out key)) return null;
+            image = UIManager.LoadUIImage(key);
+            if (!NativeUi.HasImage(image))
             {
-                image = UIManager.LoadUIImage(key);
-                if (!NativeUi.HasImage(image))
-                {
-                    image = null;
-                }
-                icons[type] = image;
-                return image;
+                image = null;
             }
-
-            if (nativeIcon == null && !hudReplaced)
-            {
-                SimDisplay display = NativeUi.GetSimDisplay();
-                WindowBase bar = display == null ? null : ReadWindow(display, BarField, BarName);
-                Window found = bar == null || bar.Disposed ? null : FindIcon(bar);
-                UIImage current = found == null ? null : ReadIcon(found);
-                if (NativeUi.HasImage(current))
-                {
-                    nativeIcon = current;
-                }
-            }
-            return nativeIcon;
+            icons[type] = image;
+            return image;
         }
 
         private static UIImage ReadIcon(Window window)
@@ -1494,7 +1468,6 @@ namespace Arcana
             glyphImage = null;
             glyphIcon = null;
             originalImage = null;
-            hudReplaced = false;
             custom = false;
             active = OccultTypes.None;
             fill = null;
@@ -1537,7 +1510,7 @@ namespace Arcana
                         if (custom && shown != null && !shown.Disposed) shown.Visible = false;
                         Restore();
                     }
-                    finally { icons.Clear(); nativeIcon = null; }
+                    finally { icons.Clear(); }
                 }
             }
             catch (ResetException)

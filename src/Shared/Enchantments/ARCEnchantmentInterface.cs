@@ -70,7 +70,7 @@ namespace Arcana
                     text.Append('\n').Append(typeLine);
                     if (inactive) text.Append(' ').Append(JournalText.Get("Arcana.Enchant.Status.InactiveSuffix"));
                 }
-                text.Append('\n').Append(Remaining(record));
+                if (!record.Permanent || record.Uses > 0) text.Append('\n').Append(Remaining(record));
             }
             return text.ToString();
         }
@@ -137,7 +137,6 @@ namespace Arcana
         }
 
         public int Order { get { return Recipe.Tier; } }
-        public string Reason { get { return reason == null ? null : JournalText.Get(reason); } }
 
         public string Name { get { return EnchantmentText.Name(Recipe.Id); } }
         public string ColumnKey { get { return "Arcana.Journal.Grimoire.Column.Tier"; } }
@@ -145,7 +144,8 @@ namespace Arcana
         public uint Color { get { return Recipe.Tier <= EnchantmentCatalog.UnlockedTier(perks) ? EnchantmentText.Green : EnchantmentText.Red; } }
         public string Body { get { return JournalText.Get("Arcana.Enchantment." + Recipe.Id + ".Description"); } }
         public string Benefit { get { return JournalText.Format("Arcana.Journal.Grimoire.Enchantment.Effect", JournalText.Get("Arcana.Enchantment." + Recipe.Id + ".Effect")); } }
-        public string Description { get { return Body; } }
+        // The native row uses Description for hover text. Body supplies the visible column.
+        public string Description { get { return String.Empty; } }
 
         public List<ChoiceRun> Details
         {
@@ -154,8 +154,11 @@ namespace Arcana
                 List<ChoiceRun> runs = new List<ChoiceRun>();
                 runs.Add(new ChoiceRun(JournalText.Get("Arcana.Enchant.Detail.PowerLabel"), EnchantmentText.Navy, true));
                 runs.Add(new ChoiceRun(MagicCostRules.Number(quote.Upfront), affordable ? EnchantmentText.Green : EnchantmentText.Red, false, WordGap));
-                runs.Add(new ChoiceRun(JournalText.Get(Recipe.Uses > 0 ? "Arcana.Enchant.Detail.UsesLabel" : "Arcana.Journal.Grimoire.Details.DurationLabel"), EnchantmentText.Navy, false, ItemGap));
-                AppendNumbers(runs, Recipe.Uses > 0 ? Recipe.Uses.ToString() : EnchantmentCatalog.DurationText(Recipe, perks), EnchantmentText.Green, WordGap);
+                if (Recipe.Uses > 0 || EnchantmentCatalog.DurationTier(Recipe, perks) < 4)
+                {
+                    runs.Add(new ChoiceRun(JournalText.Get(Recipe.Uses > 0 ? "Arcana.Enchant.Detail.UsesLabel" : "Arcana.Journal.Grimoire.Details.DurationLabel"), EnchantmentText.Navy, false, ItemGap));
+                    AppendNumbers(runs, Recipe.Uses > 0 ? Recipe.Uses.ToString() : EnchantmentCatalog.DurationText(Recipe, perks), EnchantmentText.Green, WordGap);
+                }
                 runs.Add(new ChoiceRun(JournalText.Get("Arcana.Enchant.Detail.Ingredients"), EnchantmentText.Navy, true));
                 if (quote.Kind == ChargeKind.Free)
                 {
@@ -242,7 +245,7 @@ namespace Arcana
         public uint Color { get { return color; } }
         public string Body { get { return body; } }
         public string Benefit { get { return body; } }
-        public string Description { get { return body; } }
+        public string Description { get { return String.Empty; } }
         public ResourceKey ImageKey { get { return ResourceKey.kInvalidResourceKey; } }
         public UIImage Icon { get { return EnchantmentText.Icon(actor); } }
         public bool HideIfDisabled { get { return false; } }
@@ -269,7 +272,7 @@ namespace Arcana
         public string Name { get { return JournalText.Get("Arcana.Fairy.Moodlet." + moodlet + ".Name"); } }
         public string Body { get { return JournalText.Get(Emotion < 0 ? "Arcana.Enchant.Emotion.Gloom.Description" : "Arcana.Enchant.Emotion.Delight.Description"); } }
         public string Benefit { get { return Body; } }
-        public string Description { get { return Body; } }
+        public string Description { get { return String.Empty; } }
         public ResourceKey ImageKey { get { return ResourceKey.kInvalidResourceKey; } }
         public UIImage Icon { get { return EnchantmentText.Icon(actor); } }
         public bool HideIfDisabled { get { return false; } }
@@ -282,9 +285,9 @@ namespace Arcana
 
     internal static class EnchantmentMenu
     {
-        internal static EnchantmentRecipe Choose(Sim actor, GameObject target)
+        internal static EnchantmentRecipe Choose(Sim actor, GameObject target, bool? household)
         {
-            List<EnchantmentChoice> choices = Choices(actor, target);
+            List<EnchantmentChoice> choices = Choices(actor, target, household);
             ChoiceSource source = delegate(ChoiceFilter filter)
             {
                 List<IAbilityChoice> rows = new List<IAbilityChoice>();
@@ -296,14 +299,14 @@ namespace Arcana
             return picked == null ? null : picked.Recipe;
         }
 
-        private static List<EnchantmentChoice> Choices(Sim actor, GameObject target)
+        private static List<EnchantmentChoice> Choices(Sim actor, GameObject target, bool? household)
         {
             List<EnchantmentChoice> rows = new List<EnchantmentChoice>();
             PerkRecord perks = FairyProgressStore.Ledger.ReadCommitted(actor.SimDescription);
             CastingRules rules = MagicCasters.ReadRules(actor, perks);
             IngredientInventory inventory = IngredientInventory.Read(actor, target);
             foreach (EnchantmentRecipe recipe in EnchantmentCatalog.Recipes)
-                if (EnchantingRules.Compatible(actor, target, recipe))
+                if ((!household.HasValue || household.Value == recipe.Household) && EnchantingRules.Compatible(actor, target, recipe))
                     rows.Add(new EnchantmentChoice(actor, target, recipe, perks, rules, inventory));
             return rows;
         }
@@ -394,25 +397,30 @@ namespace Arcana
         private static bool EnableDialogs() { return ModalDialog.EnableModalDialogs; }
     }
 
-    // Extend an object's native tooltip first; use a fallback only when it has none.
+    // InventoryItemWin.CreateTooltip overrides the window callback. Let the HUD pick the
+    // object and own hover timing, then extend the tooltip it actually displayed.
     internal static class EnchantmentHoverTips
     {
-        private static WindowBase observed;
-        private static GameObject hovered;
-        private static ulong hoveredId;
-        private static int nextCheck, entered, lastText, nextContext, nextInventoryFallback;
-        private static WindowBase fallbackCell;
-        private static ulong fallbackId;
-        private static bool fallbackHadNativePanel;
-        private static Vector2 fallbackMouse;
-        private static SimpleTextTooltip tooltip;
-        private static string shownText, shownDetails, itemName, fallbackText;
+        private static WindowBase observed, layer, attached;
+        private static Tooltip card;
+        private static Text last;
+        private static Text.TextWrapModes wrap;
+        private static Rect originalArea, lastArea;
+        private static string originalText, details;
+        private static ulong current;
+        private static int nextCheck, nextContext, nextText, entered, displayed;
+        private static bool showing, timedOut;
 
         internal static void Start()
         {
             Stop();
-            nextCheck = nextContext = nextInventoryFallback = System.Environment.TickCount;
-            EnchantmentTooltipMerge.Start();
+            SimpleTextTooltip probe = new SimpleTextTooltip(String.Empty);
+            try
+            {
+                layer = probe.TooltipWindow.Parent;
+            }
+            finally { probe.Dispose(); }
+            nextCheck = nextContext = System.Environment.TickCount;
             observed = UIManager.GetMainWindow();
             if (observed != null) observed.Tick += OnTick;
         }
@@ -420,45 +428,44 @@ namespace Arcana
         internal static void Stop()
         {
             if (observed != null && !observed.Disposed) observed.Tick -= OnTick;
-            observed = null;
-            try { Reset(); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Releasing enchantment hover", error); }
-            finally
-            {
-                try { EnchantmentTooltipMerge.Stop(); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Releasing enchantment tooltip merge", error); }
-                finally { nextCheck = 0; fallbackCell = null; fallbackId = 0UL; fallbackHadNativePanel = false; }
-            }
+            observed = layer = null;
+            Reset();
         }
 
-        private static void Reset() { Reset(false); }
-
-        private static void Reset(bool preserveNativeFade)
+        private static void Reset()
         {
-            SimpleTextTooltip old = tooltip;
-            tooltip = null;
-            shownText = shownDetails = itemName = fallbackText = null;
-            hovered = null;
-            hoveredId = 0UL;
-            try
+            showing = timedOut = false;
+            current = 0;
+            details = null;
+            Restore();
+        }
+
+        private static void Restore()
+        {
+            if (card != null) { card.Dispose(); card = null; }
+            if (attached != null && !attached.Disposed)
             {
-                if (preserveNativeFade && old == null) EnchantmentTooltipMerge.ReleaseHover();
-                else EnchantmentTooltipMerge.Restore();
+                if (last != null && !last.Disposed)
+                {
+                    attached.Area = originalArea;
+                    last.WordWrap = wrap;
+                    last.Caption = originalText;
+                    last.Area = lastArea;
+                }
+                else if (attached is Text && attached.ShadeColor.Alpha != 0)
+                    attached.Visible = true;
             }
-            finally { if (old != null) old.Dispose(); }
+            last = null;
+            attached = null;
         }
 
         private static void OnTick(WindowBase sender, UIEventArgs args)
         {
             int now = System.Environment.TickCount;
-
             if (unchecked(now - nextCheck) < 0) return;
-            nextCheck = unchecked(now + (hoveredId == 0UL ? 100 : 33));
+            nextCheck = unchecked(now + (current == 0 ? 100 : 33));
             try
             {
-                EnchantmentTooltipMerge.Sweep();
                 if (FairyEnchantments.Records.Count == 0) { Reset(); return; }
 
                 if (global::Sims3.Gameplay.Gameflow.CurrentGameSpeed == global::Sims3.SimIFace.Gameflow.GameSpeed.Pause
@@ -473,85 +480,98 @@ namespace Arcana
                 WindowBase hit = UIManager.GetWindowFromPoint(mouse);
                 ulong id;
 
-                bool nativeInventoryCell = TryInventoryGridGuid(hit, mouse, out id);
-                if (!nativeInventoryCell) id = HoveredId(hit);
-                bool inventoryHover = nativeInventoryCell || IsInventoryHover(hit);
-                if (!nativeInventoryCell && id == 0UL && inventoryHover)
+                bool grid = TryInventoryGridGuid(hit, mouse, out id);
+                if (!grid) id = HoveredId(hit);
+                if (!grid && id == 0 && IsInventoryHover(hit))
                 {
                     InventoryItemWin cell = PickInventoryCell(hit, mouse);
                     if (cell != null) id = InventoryGuid(cell);
                 }
-                if (!nativeInventoryCell && id == 0UL && inventoryHover)
+                if (id == 0 || !EnchantmentRuntime.IsEnchanted(id)) { Reset(); return; }
+                if (id != current)
                 {
-                    bool nativeVisible = EnchantmentTooltipMerge.NativePanelVisible(tooltip == null ? null : tooltip.TooltipWindow, mouse);
-                    if (fallbackCell != hit || Math.Abs(mouse.x - fallbackMouse.x) > 3f || Math.Abs(mouse.y - fallbackMouse.y) > 3f || unchecked(now - nextInventoryFallback) >= 0 || (nativeVisible && !fallbackHadNativePanel))
+                    Reset();
+                    current = id;
+                    nextText = entered = now;
+                }
+                if (timedOut) return;
+                float limit = TooltipManager.TOOLTIP_DEFAULT_TIMEOUT_TIME;
+                if (showing && limit >= 0f && unchecked(now - displayed) >= limit * 1000f)
+                {
+                    timedOut = true;
+                    // A hidden source belongs to EA. Do not bring it back at timeout.
+                    if (attached is Text) attached = null;
+                    Restore();
+                    return;
+                }
+
+                // The HUD may retire its simple tooltip during the same hover. Its
+                // lifetime must not control the separate native RGM card.
+                if (attached != null)
+                {
+                    if (last != null && (attached.Disposed || !attached.Visible)) Restore();
+                    else if (attached.Disposed || (last == null && attached.ShadeColor.Alpha == 0)) attached = null;
+                }
+                if (card != null)
+                {
+                    WindowBase window = card.TooltipWindow;
+                    if (window == null || window.Disposed) Restore();
+                    else
                     {
-                        fallbackCell = hit; fallbackMouse = mouse;
-                        nextInventoryFallback = unchecked(now + 500);
-                        fallbackId = InventoryByNativeTitle(mouse);
+                        if (!window.Visible) window.Visible = true;
+                        if (window.ShadeColor.Alpha == 0) window.ShadeColor = new Color(0xFFFFFFFFu);
+                        if (attached != null && attached.Visible) attached.Visible = false;
                     }
-                    fallbackHadNativePanel = nativeVisible;
-                    id = fallbackId;
                 }
-                else { fallbackCell = null; fallbackId = 0UL; fallbackHadNativePanel = false; }
-                if (id == 0UL || !EnchantmentRuntime.IsEnchanted(id))
+                if ((last != null || (card != null && attached != null)) && unchecked(now - nextText) < 0) return;
+                GameObject obj = GlobalFunctions.ConvertGuidToObject<GameObject>(new ObjectGuid(id));
+                if (obj == null || obj.HasBeenDestroyed || !EnchantmentRuntime.IsEnchanted(obj)
+                    || (obj is Sims3.Gameplay.Objects.Arcana.GrandioseGrimoire && !obj.InInventory)) { Reset(); return; }
+                if (unchecked(now - nextText) >= 0)
                 {
-                    Reset(!(inventoryHover && id != 0UL));
+                    nextText = unchecked(now + 500);
+                    string value = EnchantmentText.Describe(obj);
+                    if (String.IsNullOrEmpty(value)) { Reset(); return; }
+                    if (value != details) Restore();
+                    details = value;
+                }
+                if (last != null || layer == null || layer.Disposed) return;
+                bool inventory = grid || obj.InInventory || IsInventoryHover(hit);
+                bool occupied = false;
+                string name = obj.GetLocalizedName();
+                for (uint i = 0; i < 512; i++)
+                {
+                    WindowBase panel = layer.GetChildByIndex(i);
+                    if (panel == null) break;
+                    if (panel.Disposed || !panel.Visible || panel.ShadeColor.Alpha == 0 ||
+                        (card != null && panel == card.TooltipWindow)) continue;
+                    occupied = true;
+                    if (!HasName(panel, name, 0, true) && !HasName(panel, obj.CatalogName, 0, true))
+                    {
+                        if (card != null && inventory) Restore();
+                        continue;
+                    }
+                    if (!showing) { displayed = now; showing = true; }
+                    Text simple = panel as Text;
+                    if (simple != null)
+                    {
+                        attached = panel;
+                        panel.Visible = false;
+                        if (card == null) ShowCard(obj, name, mouse);
+                    }
+                    else
+                    {
+                        Restore();
+                        Extend(panel, mouse);
+                    }
                     return;
                 }
-                if (hoveredId != id)
-                {
-                    Reset(!inventoryHover);
-                    hovered = GlobalFunctions.ConvertGuidToObject<GameObject>(new ObjectGuid(id));
-                    if (hovered == null || hovered.HasBeenDestroyed || !EnchantmentRuntime.IsEnchanted(hovered)) { Reset(); return; }
-                    hoveredId = id;
-                    entered = now;
-                    lastText = unchecked(now - 500);
-                }
-                if (hovered == null || hovered.HasBeenDestroyed || !EnchantmentRuntime.IsEnchanted(hovered)) { Reset(); return; }
-
-                if (hovered is Sims3.Gameplay.Objects.Arcana.GrandioseGrimoire && !hovered.InInventory) return;
-                int elapsed = unchecked(now - entered);
-                if (shownText == null || unchecked(now - lastText) >= 500)
-                {
-                    shownDetails = EnchantmentText.Describe(hovered);
-                    if (String.IsNullOrEmpty(shownDetails)) { Reset(); return; }
-                    itemName = hovered.GetLocalizedName();
-                    shownText = JournalText.Format("Arcana.Enchant.Hover", itemName, shownDetails);
-                    lastText = now;
-                    EnchantmentTooltipMerge.Warm(shownDetails);
-                }
-                EnchantmentTooltipMerge.Prepare();
-                if (EnchantmentTooltipMerge.TryAttach(itemName, shownDetails, tooltip == null ? null : tooltip.TooltipWindow, mouse)
-                    || (!String.IsNullOrEmpty(hovered.CatalogName) && hovered.CatalogName != itemName
-                        && EnchantmentTooltipMerge.TryAttach(hovered.CatalogName, shownDetails, tooltip == null ? null : tooltip.TooltipWindow, mouse)))
-                {
-                    if (tooltip != null) { tooltip.Dispose(); tooltip = null; }
-                    return;
-                }
-                if (EnchantmentTooltipMerge.NativePanelVisible(tooltip == null ? null : tooltip.TooltipWindow, mouse))
-                {
-                    if (tooltip != null) { EnchantmentTooltipMerge.Restore(); tooltip.Dispose(); tooltip = null; }
-                    return;
-                }
-
-                if (hovered is Sims3.Gameplay.Objects.Spawners.Relic) return;
-
-                if (elapsed > TooltipManager.TOOLTIP_DEFAULT_TIMEOUT_TIME * 1000f)
-                {
-                    if (tooltip != null) tooltip.TooltipWindow.Visible = false;
-                    return;
-                }
-                if (elapsed < TooltipManager.TOOLTIP_DEFAULT_START_TIME * 1000f + 300f) return;
-                if (tooltip == null || fallbackText != shownText)
-                {
-                    if (tooltip != null) { EnchantmentTooltipMerge.Restore(); tooltip.Dispose(); }
-                    tooltip = new SimpleTextTooltip(itemName);
-                    fallbackText = shownText;
-                    IgnoreMouse(tooltip.TooltipWindow);
-                }
-                EnchantmentTooltipMerge.AttachFallback(tooltip.TooltipWindow as Text, shownDetails);
-                Position(mouse);
+                // InventoryItemWin always requests its own tooltip. A second timer
+                // can put a card on screen before EA has created its title panel.
+                if (inventory || card != null || occupied) return;
+                if (unchecked(now - entered) < TooltipManager.TOOLTIP_DEFAULT_START_TIME * 1000f) return;
+                if (!showing) { displayed = now; showing = true; }
+                ShowCard(obj, name, mouse);
             }
             catch (ResetException) { Reset(); throw; }
             catch (Exception error)
@@ -645,23 +665,6 @@ namespace Arcana
             return null;
         }
 
-        private static ulong InventoryByNativeTitle(Vector2 mouse)
-        {
-            Sim actor = Sim.ActiveActor;
-            if (actor == null || actor.Inventory == null || !EnchantmentTooltipMerge.NativePanelVisible(tooltip == null ? null : tooltip.TooltipWindow, mouse)) return 0UL;
-            ulong found = 0UL;
-            foreach (GameObject item in actor.Inventory.FindAll<GameObject>(false))
-            {
-                if (item == null || item.HasBeenDestroyed) continue;
-                string name = item.GetLocalizedName();
-                if (!EnchantmentTooltipMerge.HasVisibleName(name, tooltip == null ? null : tooltip.TooltipWindow, mouse)
-                    && !EnchantmentTooltipMerge.HasVisibleName(item.CatalogName, tooltip == null ? null : tooltip.TooltipWindow, mouse)) continue;
-                if (found != 0UL && found != item.ObjectId.Value) return 0UL;
-                found = item.ObjectId.Value;
-            }
-            return found;
-        }
-
         // The game tags every filled inventory cell with its stack, or with the object itself in an expanded stack.
         private static ulong InventoryGuid(InventoryItemWin window)
         {
@@ -670,20 +673,69 @@ namespace Arcana
             return window.Tag is ObjectGuid ? ((ObjectGuid)window.Tag).Value : 0UL;
         }
 
-        private static void Position(Vector2 mouse)
+        // Use the native description field for the enchantments alone.
+        // An enchanted toy has no gem weight or sale price to display.
+        private static void ShowCard(GameObject obj, string name, Vector2 mouse)
         {
-            WindowBase window = tooltip.TooltipWindow;
+            card = new RgmTooltip(obj.GetThumbnailKey(), name, String.Empty, details, 0f, 0);
+            WindowBase panel = card.TooltipWindow;
+            Text price = NativeLayouts.Find<Text>(panel, 98642434u);
+            if (price != null) price.Visible = false;
+            Text bodyText = NativeLayouts.Require<Text>(panel, 98642433u);
+            Text title = NativeLayouts.Require<Text>(panel, 98642432u);
+            Rect bounds = panel.Area, bodyArea = bodyText.Area;
+            float padding = bodyArea.TopLeft.x;
+            if (title.Area.BottomRight.y + 4f > bodyArea.TopLeft.y)
+                bodyText.Position = new Vector2(padding, title.Area.BottomRight.y + 4f);
+            bounds.Height = bodyText.Area.BottomRight.y + padding;
+            panel.Area = bounds;
+            IgnoreMouse(panel);
+            Position(panel, mouse);
+            panel.Visible = true;
+        }
+
+        // Preserve special item layouts, including gems, by extending the last native text.
+        private static void Extend(WindowBase panel, Vector2 mouse)
+        {
+            Text bottom = null;
+            for (uint i = 0; i < 128; i++)
+            {
+                WindowBase child = panel.GetChildByIndex(i);
+                if (child == null) break;
+                Text text = child as Text;
+                if (text == null || !text.Visible || String.IsNullOrEmpty(text.Caption)) continue;
+                if (bottom == null || text.Area.BottomRight.y > bottom.Area.BottomRight.y) bottom = text;
+            }
+            if (bottom == null) return;
+            originalArea = panel.Area;
+            lastArea = bottom.Area;
+            originalText = bottom.Caption;
+            wrap = bottom.WordWrap;
+            attached = panel;
+            last = bottom;
+            Rect area = lastArea;
+            area.Width = Math.Max(area.Width, originalArea.Width - 2f * area.TopLeft.x);
+            bottom.Area = area;
+            bottom.WordWrap = Text.TextWrapModes.kTWOn;
+            bottom.Caption = originalText + "\n\n" + details;
+            bottom.AutoSize(true);
+            Rect bounds = originalArea;
+            bounds.Height += Math.Max(0f, bottom.Area.Height - lastArea.Height);
+            panel.Area = bounds;
+            Position(panel, mouse);
+        }
+
+        private static void Position(WindowBase window, Vector2 mouse)
+        {
             WindowBase parent = window.Parent;
-            WindowBase main = UIManager.GetMainWindow();
-            Vector2 position = parent.ScreenToWindow(mouse + new Vector2(18f, 22f));
-            Vector2 lower = parent.ScreenToWindow(main.WindowToScreen(new Vector2(0f, 0f)));
-            Vector2 upper = parent.ScreenToWindow(main.WindowToScreen(new Vector2(main.Area.Width, main.Area.Height)));
+            WindowBase main = UIManager.GetUITopWindow();
+            Vector2 position = parent.ScreenToWindow(mouse + new Vector2(15f, -15f));
+            Vector2 lower = parent.ScreenToWindow(main.Parent.WindowToScreen(main.Area.TopLeft));
+            Vector2 upper = parent.ScreenToWindow(main.Parent.WindowToScreen(main.Area.BottomRight));
             Rect area = window.Area;
             position.x = Math.Max(lower.x, Math.Min(position.x, upper.x - area.Width));
-            position.y = Math.Max(lower.y, Math.Min(position.y, upper.y - area.Height));
-            window.Area = new Rect(position.x, position.y, position.x + area.Width, position.y + area.Height);
-            window.Visible = true;
-            window.MoveToFront();
+            position.y = Math.Max(lower.y, Math.Min(position.y, upper.y) - area.Height);
+            window.Position = position;
         }
 
         private static void IgnoreMouse(WindowBase window)
@@ -697,135 +749,9 @@ namespace Arcana
                 IgnoreMouse(child);
             }
         }
-    }
-
-    internal static class EnchantmentTooltipMerge
-    {
-        private static WindowBase layer, attached;
-        private static uint simpleId;
-        private static Text simpleText, footer;
-        private static Layout footerLayout;
-        private static readonly List<Layout> extraLayouts = new List<Layout>();
-        private static readonly List<Text> extraFooters = new List<Text>();
-        private static string original, baseText, merged, details;
-        private static Rect originalArea;
-        private static float expectedHeight, expectedWidth;
-        private static Color originalInk, maskedInk;
-        private static bool titleMasked, retiring;
-        private static readonly Dictionary<WindowBase, Rect> backgrounds = new Dictionary<WindowBase, Rect>();
-
-        internal static void Start()
-        {
-            Stop();
-            SimpleTextTooltip probe = new SimpleTextTooltip(String.Empty);
-            try
-            {
-                layer = probe.TooltipWindow.Parent;
-                simpleId = probe.TooltipWindow.ID;
-            }
-            finally { probe.Dispose(); }
-        }
-
-        internal static void Stop() { try { Restore(); } finally { layer = null; } }
-
-        internal static void ReleaseHover()
-        {
-            retiring = true;
-            Sweep();
-        }
-
-        internal static void Sweep()
-        {
-            if (!retiring) return;
-            if (attached == null || attached.Disposed || !attached.Visible
-                || (simpleText != null && simpleText.Caption != merged)) Restore();
-        }
-
-        internal static void Restore()
-        {
-            if (attached != null && !attached.Disposed)
-            {
-                Rect current = attached.Area;
-                bool ownsCaption = simpleText == null || simpleText.Caption == merged;
-                if (simpleText != null && ownsCaption) simpleText.Caption = original;
-                RestoreInk();
-
-                if (ownsCaption && Math.Abs(current.Height - expectedHeight) < 1f && Math.Abs(current.Width - expectedWidth) < 1f)
-                    attached.Area = new Rect(current.TopLeft.x, current.TopLeft.y,
-                        current.TopLeft.x + originalArea.Width, current.TopLeft.y + originalArea.Height);
-                if (simpleText == null)
-                    foreach (KeyValuePair<WindowBase, Rect> part in backgrounds)
-                    {
-                        if (part.Key.Disposed || part.Key.Parent != attached) continue;
-                        Rect first = part.Value, actual = part.Key.Area;
-                        if (Math.Abs(actual.Width - (first.Width + expectedWidth - originalArea.Width)) < 1f
-                            && Math.Abs(actual.Height - (first.Height + expectedHeight - originalArea.Height)) < 1f) part.Key.Area = first;
-                    }
-            }
-            ClearExtraFooters();
-            if (footerLayout != null) footerLayout.Dispose();
-            footerLayout = null;
-            backgrounds.Clear(); expectedHeight = expectedWidth = 0f;
-            titleMasked = retiring = false;
-            attached = null;
-            simpleText = footer = null;
-            original = baseText = merged = details = null;
-        }
-
-        internal static bool TryAttach(string name, string enchantments, WindowBase fallback, Vector2 mouse)
-        {
-            if (String.IsNullOrEmpty(name) || String.IsNullOrEmpty(enchantments) || layer == null || layer.Disposed) return false;
-            Sweep();
-            if (attached != null && attached != fallback)
-            {
-                if (attached.Disposed || !attached.Visible || (simpleText != null && simpleText.Caption != merged)) Restore();
-                else if (!HasName(attached, name, 0, true))
-                {
-                    ReleaseHover();
-                }
-                else if (simpleText == null && (footer == null || footer.Disposed || footer.Parent != attached)) Restore();
-                else
-                {
-                    retiring = false;
-                    if (details != enchantments || Math.Abs(attached.Area.Height - expectedHeight) > 1f
-                        || Math.Abs(attached.Area.Width - expectedWidth) > 1f) Paint(enchantments);
-                    return true;
-                }
-            }
-            for (uint i = 0; i < 512; i++)
-            {
-                WindowBase candidate = layer.GetChildByIndex(i);
-                if (candidate == null) break;
-                if (candidate == fallback || !candidate.Visible || candidate.Disposed) continue;
-
-                Text rootText = candidate as Text;
-                bool simple = rootText != null && (candidate.ID == simpleId || MatchesName(rootText.Caption, name) || MatchesRichTitle(rootText.Caption, name));
-                Rect area = candidate.Area;
-
-                if (area.Width > 600f || area.Height > 600f || area.Width < 20f || area.Height < 15f) continue;
-                if (!HasName(candidate, name, 0, true)) continue;
-                Vector2 top = candidate.WindowToScreen(new Vector2(0f, 0f));
-                if (Math.Abs(top.x - mouse.x) > 650f || Math.Abs(top.y - mouse.y) > 650f) continue;
-                if (attached != null) Restore();
-                attached = candidate;
-                retiring = false;
-                originalArea = candidate.Area;
-                if (!simple) RememberBackgrounds(candidate, originalArea);
-                simpleText = simple ? candidate as Text : null;
-                original = simpleText == null ? null : simpleText.Caption;
-                if (simpleText != null) originalInk = simpleText.TextColor;
-                baseText = original;
-                if (original != null && original.EndsWith("\n" + enchantments, StringComparison.Ordinal))
-                    baseText = original.Substring(0, original.Length - enchantments.Length - 1);
-                Paint(enchantments);
-                return true;
-            }
-            return false;
-        }
-
         private static bool HasName(WindowBase window, string name, int depth, bool rich)
         {
-            if (depth > 5 || window == footer || extraFooters.Contains(window as Text)) return false;
+            if (depth > 5) return false;
             Text text = window as Text;
             if (text != null && (MatchesName(text.Caption, name) || (rich && MatchesRichTitle(text.Caption, name)))) return true;
             for (uint i = 0; i < 64; i++)
@@ -861,304 +787,5 @@ namespace Arcana
             return String.Join(" ", value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
         }
 
-        private static bool VisiblePanel(WindowBase candidate, WindowBase fallback, out Rect area, out Vector2 top)
-        {
-            area = new Rect(0f, 0f, 0f, 0f);
-            top = new Vector2(0f, 0f);
-            if (candidate == fallback || candidate.Disposed || !candidate.Visible) return false;
-            area = candidate.Area;
-            if (area.Width < 20f || area.Height < 15f || area.Width > 600f || area.Height > 600f) return false;
-            top = candidate.WindowToScreen(new Vector2(0f, 0f));
-            return true;
-        }
-
-        internal static bool HasVisibleName(string name, WindowBase fallback, Vector2 mouse)
-        {
-            if (String.IsNullOrEmpty(name) || layer == null || layer.Disposed) return false;
-            for (uint i = 0; i < 512; i++)
-            {
-                WindowBase candidate = layer.GetChildByIndex(i);
-                if (candidate == null) break;
-                Rect area;
-                Vector2 top;
-                if (!VisiblePanel(candidate, fallback, out area, out top)) continue;
-                if (Math.Abs(top.x - mouse.x) > 350f || Math.Abs(top.y - mouse.y) > 350f) continue;
-                if (HasName(candidate, name, 0, !(candidate is Text && candidate.ID == simpleId))) return true;
-            }
-            return false;
-        }
-
-        private static void RememberBackgrounds(WindowBase panel, Rect bounds)
-        {
-            for (uint i = 0; i < 64; i++)
-            {
-                WindowBase child = panel.GetChildByIndex(i);
-                if (child == null) break;
-                if (child is Text || !child.Visible) continue;
-                Rect area = child.Area;
-
-                if (Math.Abs(area.TopLeft.x) < 4f && Math.Abs(area.TopLeft.y) < 4f
-                    && Math.Abs(area.Width - bounds.Width) < 8f && Math.Abs(area.Height - bounds.Height) < 8f)
-                    backgrounds[child] = area;
-            }
-        }
-
-        internal static bool NativePanelVisible(WindowBase fallback, Vector2 mouse)
-        {
-            if (layer == null || layer.Disposed) return false;
-            for (uint i = 0; i < 512; i++)
-            {
-                WindowBase candidate = layer.GetChildByIndex(i);
-                if (candidate == null) break;
-                Rect area;
-                Vector2 top;
-                if (!VisiblePanel(candidate, fallback, out area, out top)) continue;
-                if (mouse.x >= top.x - 100f && mouse.x <= top.x + area.Width + 100f
-                    && mouse.y >= top.y - 100f && mouse.y <= top.y + area.Height + 100f) return true;
-            }
-            return false;
-        }
-
-        internal static string Append(string nativeText, string enchantments)
-        {
-            return JournalText.Format("Arcana.Enchant.Hover.Append", nativeText, enchantments);
-        }
-
-        internal static void Prepare()
-        {
-            if (footer != null && !footer.Disposed) return;
-            if (footerLayout != null) footerLayout.Dispose();
-            footerLayout = UIManager.LoadLayoutAndAddToWindow(NativeLayouts.Key(NativeLayouts.EnchantmentTooltipFooter), UICategory.Tooltips);
-            footer = NativeLayouts.Root<Text>(footerLayout, NativeLayouts.EnchantmentTooltipFooter);
-            footer.DisposeOnDetach = false;
-            footer.IgnoreMouse = true;
-            footer.Visible = false;
-            if (footer.Parent != null) footer.Parent.RemoveChild(footer);
-        }
-
-        internal static void Warm(string enchantments)
-        {
-            if (String.IsNullOrEmpty(enchantments)) return;
-            Prepare();
-            int runs = 1; // reserve the title run used by native Text roots
-            bool normal = false;
-            foreach (string line in enchantments.Split('\n'))
-            {
-                if (IsWarning(line)) { runs += 2; normal = false; }
-                else if (!normal) { runs++; normal = true; }
-            }
-            FooterAt(Math.Min(runs, 24) - 1);
-        }
-
-        private static bool IsWarning(string line)
-        {
-            string suffix = " " + JournalText.Get("Arcana.Enchant.Status.InactiveSuffix");
-            return line == JournalText.Format("Arcana.Enchant.Status.Type", JournalText.Get("Arcana.Journal.Grimoire.Type.Inventory")) + suffix
-                || line == JournalText.Format("Arcana.Enchant.Status.Type", JournalText.Get("Arcana.Journal.Grimoire.Type.Household")) + suffix;
-        }
-
-        private static Text AttachLabel(int index, string caption, uint color)
-        {
-            Text label = FooterAt(index);
-            if (label.Parent != attached)
-            {
-                if (label.Parent != null) label.Parent.RemoveChild(label);
-                attached.AddChild(label);
-            }
-            label.Caption = caption;
-            label.TextColor = new Color(color);
-            label.Visible = true;
-            return label;
-        }
-
-        private static float Measure(Text label, float width)
-        {
-            label.Area = new Rect(0f, 0f, width, 20f);
-            label.AutoSize(false);
-            return label.Area.Width;
-        }
-
-        private static void ClearExtraFooters()
-        {
-            foreach (Layout layout in extraLayouts) layout.Dispose();
-            extraLayouts.Clear();
-            extraFooters.Clear();
-        }
-
-        private static Text FooterAt(int index)
-        {
-            if (index == 0) return footer;
-            while (extraFooters.Count < index)
-            {
-                Layout layout = UIManager.LoadLayoutAndAddToWindow(NativeLayouts.Key(NativeLayouts.EnchantmentTooltipFooter), UICategory.Tooltips);
-                Text label = NativeLayouts.Root<Text>(layout, NativeLayouts.EnchantmentTooltipFooter);
-                extraLayouts.Add(layout);
-                extraFooters.Add(label);
-                label.DisposeOnDetach = false;
-                label.IgnoreMouse = true;
-                label.Visible = false;
-                if (label.Parent != null) label.Parent.RemoveChild(label);
-            }
-            return extraFooters[index - 1];
-        }
-
-        internal static void AttachFallback(Text window, string enchantments)
-        {
-            if (window == null || window.Disposed) return;
-            if (attached == window && details == enchantments && window.Caption == merged) return;
-            Restore();
-            attached = simpleText = window;
-            originalArea = window.Area;
-            original = baseText = window.Caption;
-            originalInk = window.TextColor;
-            Paint(enchantments);
-        }
-
-        private static void RestoreInk()
-        {
-            if (titleMasked && simpleText != null && !simpleText.Disposed && simpleText.TextColor.ARGB == maskedInk.ARGB)
-                simpleText.TextColor = originalInk;
-            titleMasked = false;
-        }
-
-        private static float Height(Text label, float left, float top, float width)
-        {
-            label.Area = new Rect(left, top, left + width, top + 20f);
-            label.AutoSize(true);
-            float height = Math.Max(18f, label.Area.Height);
-            label.Area = new Rect(left, top, left + width, top + height);
-            return height;
-        }
-
-        private static float TextWidth(Text label)
-        {
-            float width = 0f;
-            string caption = label.Caption;
-            foreach (string line in caption.Split('\n'))
-            {
-                label.Caption = line;
-                width = Math.Max(width, Measure(label, 1000f));
-            }
-            label.Caption = caption;
-            return (float)Math.Ceiling(width) + 4f; // rounding and glyph overhang
-        }
-
-        private static void Paint(string enchantments)
-        {
-            details = enchantments;
-            bool warning = false;
-            foreach (string line in enchantments.Split('\n')) if (IsWarning(line)) warning = true;
-            Rect current = attached.Area;
-
-            bool multiple = enchantments.IndexOf("\n\n", StringComparison.Ordinal) >= 0;
-            if (simpleText != null && !warning && !multiple)
-            {
-                RestoreInk();
-                ClearExtraFooters();
-                if (footer != null) footer.Visible = false;
-                merged = Append(baseText, enchantments);
-                simpleText.Caption = merged;
-                simpleText.Area = new Rect(current.TopLeft.x, current.TopLeft.y,
-                    current.TopLeft.x + Math.Max(240f, originalArea.Width), current.TopLeft.y + originalArea.Height);
-                simpleText.AutoSize(true);
-                expectedHeight = simpleText.Area.Height;
-                expectedWidth = simpleText.Area.Width;
-            }
-            else
-            {
-                Prepare();
-                const float padding = 10f, gap = 4f;
-                float panelWidth = originalArea.Width;
-                int used = 0;
-                Text title = null;
-                if (simpleText != null)
-                {
-                    // Hide only the native caption's ink and draw it above the footer, preserving its
-                    // identity for reuse checks.
-                    merged = baseText;
-                    simpleText.Caption = merged;
-                    if (!titleMasked) originalInk = simpleText.TextColor;
-                    maskedInk = new Color(originalInk.ARGB & 0x00FFFFFFu);
-                    simpleText.TextColor = maskedInk;
-                    titleMasked = true;
-                    title = AttachLabel(used++, baseText, originalInk.ARGB);
-                    panelWidth = Math.Max(panelWidth, TextWidth(title) + padding * 2f);
-                }
-                List<Text> normals = new List<Text>();
-                List<Text> reds = new List<Text>();
-                List<float> widths = new List<float>();
-                List<float> redWidths = new List<float>();
-                string[] lines = enchantments.Split('\n');
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    string line = lines[i];
-                    Text red = null;
-                    float redWidth = 0f;
-                    if (IsWarning(line))
-                    {
-                        string suffix = JournalText.Get("Arcana.Enchant.Status.InactiveSuffix");
-                        string prefix = line.Substring(0, line.Length - suffix.Length).TrimEnd();
-                        Text normal = AttachLabel(used++, prefix, EnchantmentText.Navy);
-                        red = AttachLabel(used++, suffix, EnchantmentText.Red);
-                        normals.Add(normal);
-                        widths.Add(TextWidth(normal));
-                        redWidth = TextWidth(red);
-                    }
-                    else
-                    {
-                        while (i + 1 < lines.Length && !IsWarning(lines[i + 1])) line += "\n" + lines[++i];
-                        Text normal = AttachLabel(used++, line, EnchantmentText.Navy);
-                        normals.Add(normal);
-                        widths.Add(TextWidth(normal));
-                    }
-                    reds.Add(red); redWidths.Add(redWidth);
-                    float needed = widths[widths.Count - 1] + (red == null ? 0f : gap + redWidth) + padding * 2f;
-                    panelWidth = Math.Max(panelWidth, needed);
-                }
-                // Measure the final width before placing text so translated suffixes wrap without
-                // clipping.
-                panelWidth = Math.Max(originalArea.Width, Math.Min(panelWidth, 300f));
-                float available = panelWidth - padding * 2f;
-
-                attached.Area = new Rect(current.TopLeft.x, current.TopLeft.y, current.TopLeft.x + panelWidth,
-                    current.TopLeft.y + Math.Max(current.Height, originalArea.Height));
-                float top = originalArea.Height + 4f;
-                if (title != null) top = padding + Height(title, padding, padding, available) + gap;
-                for (int i = 0; i < normals.Count; i++)
-                {
-                    Text normal = normals[i], red = reds[i];
-                    bool sameLine = red != null && widths[i] + gap + redWidths[i] <= available;
-                    float normalHeight = Height(normal, padding, top, sameLine ? widths[i] : available);
-                    if (red == null) { top += normalHeight; continue; }
-                    float redX = sameLine ? padding + widths[i] + gap : padding;
-                    float redY = sameLine ? top : top + normalHeight;
-                    float redHeight = Height(red, redX, redY, sameLine ? redWidths[i] : available);
-                    top = Math.Max(top + normalHeight, redY + redHeight);
-                }
-                for (int i = Math.Max(0, used - 1); i < extraFooters.Count; i++) extraFooters[i].Visible = false;
-                expectedHeight = top + padding;
-                expectedWidth = panelWidth;
-                attached.Area = new Rect(current.TopLeft.x, current.TopLeft.y, current.TopLeft.x + panelWidth, current.TopLeft.y + expectedHeight);
-                foreach (KeyValuePair<WindowBase, Rect> part in backgrounds)
-                {
-                    if (part.Key.Disposed || part.Key.Parent != attached) continue;
-                    Rect first = part.Value;
-                    part.Key.Area = new Rect(first.TopLeft.x, first.TopLeft.y, first.BottomRight.x + panelWidth - originalArea.Width, first.BottomRight.y + expectedHeight - originalArea.Height);
-                }
-            }
-            KeepOnScreen(attached);
-        }
-
-        private static void KeepOnScreen(WindowBase window)
-        {
-            WindowBase parent = window.Parent;
-            WindowBase main = UIManager.GetMainWindow();
-            Vector2 low = parent.ScreenToWindow(main.WindowToScreen(new Vector2(0f, 0f)));
-            Vector2 high = parent.ScreenToWindow(main.WindowToScreen(new Vector2(main.Area.Width, main.Area.Height)));
-            Rect area = window.Area;
-            float x = Math.Max(low.x, Math.Min(area.TopLeft.x, high.x - area.Width));
-            float y = Math.Max(low.y, Math.Min(area.TopLeft.y, high.y - area.Height));
-            window.Area = new Rect(x, y, x + area.Width, y + area.Height);
-        }
     }
 }

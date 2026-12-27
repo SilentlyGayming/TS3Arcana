@@ -46,7 +46,7 @@ MOODLETS = (
     ("FairyMoodlets", r'Moodlet\("(\w+)"', "Arcana.Fairy.Moodlet.*.{Name,Description}"),
 )
 FIXED_MOODLETS = (
-    "Arcana.Witch.Fizzle.{Name,Description}", "Arcana.Genie.Exhaustion.{Name,Description}", "Arcana.Ability.genie_lamp.{Name,Description}",
+    "Arcana.Witch.Fizzle.{Name,Description}", "Arcana.{Fairy,Genie}.Fizzle.Description", "Arcana.Genie.Exhaustion.{Name,Description}", "Arcana.Ability.genie_lamp.{Name,Description}",
     "Arcana.Genie.WishBuff.{Beauty,Career,Joy,Love,GoneWrong}.{Name,Description}",
 )
 OBJECT_KEYS = {"CatalogObjects/Name:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Name",
@@ -54,8 +54,8 @@ OBJECT_KEYS = {"CatalogObjects/Name:arcanaGrandioseGrimoire": "Arcana.Grimoire.C
 STATION_KEYS = ("Arcana.Station.Name", "Arcana.Station.Description")
 
 KEY = re.compile(r"Arcana(?:\.[A-Za-z0-9_]+)+")
-# Every name of these kinds needs a classic name. A sentence names one as [text to show|key of the name].
-MAGIC_NAME = re.compile(r"Arcana\.(?:Spell|Enchantment|Ability|Fairy\.Ability|Genie\.Blessing)\.\w+\.Name")
+# Spells and enchantments, and nothing else, have a classic name. A sentence names magic as [text to show|key of the name].
+CLASSIC_NAME = re.compile(r"Arcana\.(?:Spell|Enchantment)\.\w+\.Name")
 MENTION = re.compile(r"\[([^\[\]|]+)\|(" + KEY.pattern + r")\]")
 CLASSIC_SUFFIX = ".Classic"
 TOKEN = re.compile(r"\{(0|[1-9][0-9]*|name|Name)\}")
@@ -202,9 +202,11 @@ def catalogs(directory=CATALOGS):
 
 def classic_names(english, path=CLASSIC):
     names = read_catalog(path)
-    needed = {key for key in english if MAGIC_NAME.fullmatch(key)}.union(*(mentions(text) for text in english.values()))
-    if not needed <= names.keys() <= english.keys():
-        raise ValueError(f"{path}: missing {sorted(needed - names.keys())}, unknown {sorted(names.keys() - english.keys())}")
+    needed = {key for key in english if CLASSIC_NAME.fullmatch(key)}
+    if needed != names.keys():
+        raise ValueError(f"{path}: missing {sorted(needed - names.keys())}, not a spell or enchantment {sorted(names.keys() - needed)}")
+    if len(set(names.values())) != len(names):
+        raise ValueError(f"{path}: two spells or enchantments share one classic name")
     return names
 
 
@@ -229,7 +231,8 @@ def table_texts(locale, localized, native, classic):
     texts.update(translated)
     # Classic Names: the same names in every language, stored beside the normal lines that show them.
     renamed = {} if locale in GAME_FALLBACK else dict(classic)
-    renamed.update((key, MENTION.sub(lambda name: classic[name[2]], text)) for key, text in texts.items() if mentions(text))
+    renamed.update((key, MENTION.sub(lambda name: classic.get(name[2], name[1]), text))
+                   for key, text in texts.items() if classic.keys() & mentions(text))
     texts = {key: MENTION.sub(r"\1", text) for key, text in texts.items()}
     texts.update((key + CLASSIC_SUFFIX, text) for key, text in renamed.items())
     aliases = {MOODLET_PREFIX + key + suffix: key + suffix for key in moodlet_keys() for suffix in ("", CLASSIC_SUFFIX)}

@@ -28,17 +28,24 @@ namespace Arcana
                 && !obj.LotCurrent.IsWorldLot;
         }
 
+        internal static bool DualUse(GameObject target)
+        {
+            return (EnchantmentTargets.Of(target) & EnchantmentTargetKind.Both) == EnchantmentTargetKind.Both;
+        }
+
         internal static bool Compatible(Sim actor, GameObject obj, EnchantmentRecipe recipe)
         {
             return Compatible(actor, obj, recipe, false);
         }
 
-        // Only the running interaction can authorize its own temporarily placed Personal target.
-        private static bool Compatible(Sim actor, GameObject obj, EnchantmentRecipe recipe, bool stagedPersonal)
+        // A carried item is staged for casting regardless of which effect the player chose.
+        private static bool Compatible(Sim actor, GameObject obj, EnchantmentRecipe recipe, bool stagedTarget)
         {
             if (!EnchantmentCatalog.Offered(recipe)) return false;
-            if (!recipe.Household) return EnchantmentTargets.Trinket(obj) && (CarriedBy(actor, obj) || stagedPersonal);
-            return PlacedNear(actor, obj) && (recipe.NeedsRepairable ? EnchantmentTargets.Repairable(obj) : EnchantmentTargets.Household(obj));
+            if (!recipe.Household)
+                return EnchantmentTargets.Trinket(obj) && (stagedTarget || CarriedBy(actor, obj) || (DualUse(obj) && PlacedNear(actor, obj)));
+            if (recipe.NeedsRepairable) return PlacedNear(actor, obj) && EnchantmentTargets.Repairable(obj);
+            return EnchantmentTargets.Household(obj) && (PlacedNear(actor, obj) || (DualUse(obj) && (stagedTarget || CarriedBy(actor, obj))));
         }
 
         internal static bool Allowed(Sim actor)
@@ -96,10 +103,10 @@ namespace Arcana
         }
 
         internal static string Failure(Sim actor, GameObject target, EnchantmentRecipe recipe, PerkRecord perks, CastingRules rules,
-            IngredientInventory ingredients, bool stagedPersonal, out CostQuote quote)
+            IngredientInventory ingredients, bool stagedTarget, out CostQuote quote)
         {
             quote = Quote(rules, recipe, target, ingredients);
-            if (!Compatible(actor, target, recipe, stagedPersonal)) return "Arcana.Enchant.Reason.ObjectType";
+            if (!Compatible(actor, target, recipe, stagedTarget)) return "Arcana.Enchant.Reason.ObjectType";
             // Never consume or overwrite a bound object while its saved recipe is unavailable.
             if (EnchantmentRuntime.HasUnknown(target)) return "Arcana.Enchant.Reason.Full";
             SpellKnowledgeSkill learned = SpellKnowledge.Read(actor.SimDescription, false);
@@ -151,7 +158,7 @@ namespace Arcana
             return false;
         }
 
-        [Persistable(false)] private bool personal, entered, updating, committed, castSucceeded, cleanupStarted;
+        [Persistable(false)] private bool fromInventory, entered, updating, committed, castSucceeded, cleanupStarted;
 
         protected override bool Run()
         {
@@ -193,7 +200,7 @@ namespace Arcana
         private void FinishInteraction()
         {
             if (updating) { updating = false; EndCommodityUpdates(committed); }
-            if (entered) { entered = false; StandardExit(!personal); }
+            if (entered) { entered = false; StandardExit(!fromInventory); }
         }
 
         private bool RunCast()
@@ -203,7 +210,7 @@ namespace Arcana
             EnchantmentRuntime.Reconcile(Actor.SimDescription);
             List<EnchantmentRecord> castWorld = FairyEnchantments.Records;
             int emotion = 1;
-            EnchantmentRecipe recipe = EnchantmentMenu.Choose(Actor, Target);
+            EnchantmentRecipe recipe = EnchantmentMenu.Choose(Actor, Target, ((Definition)InteractionDefinition).Household);
             if (recipe == null || Interrupted) return false;
             PerkRecord perks = FairyProgressStore.Ledger.ReadCommitted(Actor.SimDescription);
             List<EnchantmentRecord> displaced = EnchantingRules.Displaced(Actor, Target, perks);
@@ -224,8 +231,8 @@ namespace Arcana
             CostQuote quote;
             if (!object.ReferenceEquals(castWorld, FairyEnchantments.sRecords) || !Ready(recipe, replaced, release, out quote)) return false;
 
-            personal = !recipe.Household;
-            if (personal)
+            fromInventory = EnchantingRules.CarriedBy(Actor, Target);
+            if (fromInventory)
             {
                 StandardEntry(false); entered = true;
                 BeginCommodityUpdates(); updating = true;
@@ -265,13 +272,13 @@ namespace Arcana
             if (Interrupted || !MagicLifecycle.CastingInstalled || !FairyPower.IsFairy(Actor)) return false;
             PerkRecord perks = FairyProgressStore.Ledger.ReadCommitted(Actor.SimDescription);
             if (EnchantmentCatalog.UnlockedTier(perks) < 0) return false;
-            bool stagedPersonal = !recipe.Household && staging != null && staging.OwnsPlacedTarget;
-            if (!recipe.Household && staging != null && !stagedPersonal) return false;
-            if (!stagedPersonal && !EnchantingRules.Compatible(Actor, Target, recipe)) return false;
+            bool stagedTarget = staging != null && staging.OwnsPlacedTarget;
+            if (staging != null && !stagedTarget) return false;
+            if (!stagedTarget && !EnchantingRules.Compatible(Actor, Target, recipe)) return false;
             if (replaced != null && !FairyEnchantments.Records.Contains(replaced)) return false;
             CastingRules rules = MagicCasters.ReadRules(Actor, perks);
             IngredientInventory ingredients = reservedIngredients ?? IngredientInventory.Read(Actor, Target);
-            string reason = EnchantingRules.Failure(Actor, Target, recipe, perks, rules, ingredients, stagedPersonal, out quote);
+            string reason = EnchantingRules.Failure(Actor, Target, recipe, perks, rules, ingredients, stagedTarget, out quote);
             if (reason != null) return false;
             List<EnchantmentRecord> displaced = EnchantingRules.Displaced(Actor, Target, perks);
             if (replaced == null ? displaced != null : displaced == null || !displaced.Contains(replaced))
@@ -397,9 +404,33 @@ namespace Arcana
 
         public sealed class Definition : InteractionDefinition<Sim, GameObject, EnchantObject>, IHasTraitIcon, IHasMenuPathIcon
         {
+            internal readonly bool? Household;
+            private static readonly Definition PersonalChoice = new Definition(false);
+            private static readonly Definition HouseholdChoice = new Definition(true);
+
+            public Definition() { }
+            private Definition(bool household) { Household = household; }
+
+            protected override void AddInteractions(InteractionObjectPair pair, Sim actor, GameObject target, List<InteractionObjectPair> results)
+            {
+                if (!Household.HasValue && EnchantingRules.DualUse(target))
+                {
+                    results.Add(new InteractionObjectPair(PersonalChoice, target));
+                    results.Add(new InteractionObjectPair(HouseholdChoice, target));
+                    return;
+                }
+                base.AddInteractions(pair, actor, target, results);
+            }
+
+            public override string[] GetPath(bool female)
+            {
+                return Household.HasValue ? new[] { JournalText.Get("Arcana.Enchant.Interaction") } : base.GetPath(female);
+            }
+
             protected override string GetInteractionName(Sim actor, GameObject target, InteractionObjectPair pair)
             {
-                return JournalText.Get("Arcana.Enchant.Interaction");
+                if (!Household.HasValue) return JournalText.Get("Arcana.Enchant.Interaction");
+                return JournalText.Get(Household.Value ? "Arcana.Journal.Grimoire.Type.Household" : "Arcana.Journal.Grimoire.Type.Inventory");
             }
 
             public ResourceKey GetTraitIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
@@ -411,7 +442,7 @@ namespace Arcana
 
                 bool available = false;
                 foreach (EnchantmentRecipe recipe in EnchantmentCatalog.Recipes)
-                    if (EnchantingRules.Compatible(actor, target, recipe)) { available = true; break; }
+                    if ((!Household.HasValue || Household.Value == recipe.Household) && EnchantingRules.Compatible(actor, target, recipe)) { available = true; break; }
                 if (!available) return false;
                 if (!MagicSuppression.Blocks(actor, target)) return true;
                 tooltip = InteractionInstance.CreateTooltipCallback(JournalText.Get("Arcana.Fairy.Cast.Suppressed"));

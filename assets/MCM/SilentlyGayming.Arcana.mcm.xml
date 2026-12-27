@@ -9,7 +9,7 @@
               DescriptionKey="Arcana.Settings.AdultLethalMode.Description" />
       <Toggle ID="ClassicNames" Name="Classic Spells &amp; Enchantments" Default="true" Scope="save" Owner="mod"
               NameKey="Arcana.Settings.ClassicNames.Title"
-              Description="Use traditional magical names inspired by The Sims 2 for spells, enchantments and magical abilities."
+              Description="Use traditional magical names inspired by The Sims 2 for spells and enchantments."
               DescriptionKey="Arcana.Settings.ClassicNames.Description" />
       <Toggle ID="RestrictAlchemy" Name="Restrict Alchemy" Default="true" Scope="save" Owner="mod"
               NameKey="Arcana.Settings.RestrictAlchemy.Title"

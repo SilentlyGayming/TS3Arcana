@@ -210,7 +210,7 @@ namespace Arcana
                 {
                     if (sim.HasBeenDestroyed) return;
                     JournalBootstrap.TryRun("Instantiated Sim registration", delegate { SpellKnowledgeGates.InstallFor(sim); });
-                    JournalBootstrap.TryRun("Instantiated Sim needs", delegate { FairyNeeds.Refresh(sim); });
+                    JournalBootstrap.TryRun("Instantiated Sim needs", delegate { FairyNeeds.Refresh(sim); FairyAging.ApplyTravel(sim); });
 
                     EnchantmentRuntime.Adopt(sim);
                     EnchantmentRuntime.AdoptPresentation(sim);
@@ -388,9 +388,7 @@ namespace Arcana
     {
         private const float FizzleMinutes = 300f;
         private const int FizzleMood = -10;
-        private const string NativeBuffPrefix = "Gameplay/Excel/buffs/BuffList:";
         private const string FizzleName = "Arcana.Witch.Fizzle.Name";
-        private const string FizzleDescription = "Arcana.Witch.Fizzle.Description";
         internal static readonly BuffNames FizzleBuff = (BuffNames)ResourceUtils.HashString64("ArcanaWitchFizzle");
         private static readonly Dictionary<Motive, DecayOverride> overrides = new Dictionary<Motive, DecayOverride>();
 
@@ -402,7 +400,9 @@ namespace Arcana
                 Buff.BuffData data = new Buff.BuffData();
                 data.mBuffGuid = FizzleBuff;
                 data.mBuffName = FizzleName;
-                data.mDescription = FizzleDescription;
+                data.mDescription = FizzleMoodlet.DescriptionKey(CasterKind.Witch);
+                data.mThumbString = FizzleMoodlet.IconName(CasterKind.Witch);
+                data.mThumbKey = ResourceKey.CreatePNGKey(data.mThumbString, 0u);
                 data.mEffectValue = FizzleMood;
                 data.mHelpText = "";
                 data.mAxisEffected = MoodAxis.Uncomfortable;
@@ -414,16 +414,10 @@ namespace Arcana
                 data.mNeededTraitList = new List<TraitNames>();
                 data.mFacialIdles = new string[0];
                 data.mVersion = 1.0;
-                BuffInstance icon;
-                if (BuffManager.BuffDictionary.TryGetValue((ulong)BuffNames.DepletedMagic, out icon))
-                {
-                    data.mThumbKey = icon.ThumbKey;
-                    data.mThumbString = icon.ThumbString;
-                }
                 data.mTimeoutSimMinutes = FizzleMinutes;
                 data.mBuffCategory = BuffCategory.Physical;
                 data.mProductVersion = ProductVersion.EP7;
-                BuffManager.BuffDictionary.Add(id, new Buff(data).CreateBuffInstance());
+                OccultMoodlets.Add(FizzleBuff, new FizzleMoodlet(data), FizzleName);
             }
         }
 
@@ -435,8 +429,12 @@ namespace Arcana
 
         internal static void Give(Sim sim, float duration)
         {
-            sim.BuffManager.RemoveElement(FizzleBuff);
-            sim.BuffManager.AddElementIgnoreDelay(FizzleBuff, FizzleMood, FizzleMinutes * duration, Origin.FromSpell);
+            BuffManager buffs = sim.BuffManager;
+            buffs.RemoveElement(FizzleBuff);
+            // The HUD refreshes its moodlet grid last, so an earlier listener failing mid-cast hides the new moodlet.
+            // Repeat the notification once the cast's callback has returned, as Buff.OnReAddition does.
+            AlarmManager.Global.AddAlarm(0f, TimeUnit.Seconds, buffs.OnBuffsChanged, "Arcana Fizzle Buffs Changed", AlarmType.DeleteOnReset, sim);
+            buffs.AddElementIgnoreDelay(FizzleBuff, FizzleMood, FizzleMinutes * duration, Origin.FromSpell);
         }
 
         internal static PowerRecovery AppliedRegeneration(Motive motive)
@@ -494,13 +492,7 @@ namespace Arcana
                 return null;
             }
 
-            BuffInstance fizzle = sim.BuffManager.GetElement(FizzleBuff);
-            if (fizzle != null)
-            {
-                fizzle.mBuffName = NativeBuffPrefix + FizzleName;
-                fizzle.mDescription = NativeBuffPrefix + FizzleDescription;
-            }
-            PowerRecovery regeneration = rules.RegenerationFactors(sim.IsSleeping, SimClock.Hours24 < 4, fizzle != null);
+            PowerRecovery regeneration = rules.RegenerationFactors(sim.IsSleeping, SimClock.Hours24 < 4, sim.BuffManager.HasElement(FizzleBuff));
             float rate = regeneration.Rate;
             DecayOverride previous;
             if (overrides.TryGetValue(motive, out previous))
@@ -555,6 +547,35 @@ namespace Arcana
                     motive.Tuning = original;
                 }
             }
+        }
+    }
+
+    // One moodlet for every caster. Each instance only picks the description and icon for the Sim's occult.
+    internal sealed class FizzleMoodlet : Buff
+    {
+        private const string NativePrefix = "Gameplay/Excel/buffs/BuffList:";
+
+        internal FizzleMoodlet(BuffData data) : base(data) { }
+
+        internal static string DescriptionKey(CasterKind kind)
+        {
+            switch (kind)
+            {
+                case CasterKind.Fairy: return "Arcana.Fairy.Fizzle.Description";
+                case CasterKind.Genie: return "Arcana.Genie.Fizzle.Description";
+                default: return "Arcana.Witch.Fizzle.Description";
+            }
+        }
+
+        internal static string IconName(CasterKind kind) { return "Arcana.Moodlet." + kind + "Fizzle"; }
+
+        // The game calls this on the Sim's own copy, before the HUD hears of it.
+        public override void OnAddition(BuffManager manager, BuffInstance instance, bool travelReaddition)
+        {
+            CasterKind kind;
+            if (!MagicCasters.TryKind(manager.Actor, out kind)) return;
+            instance.mDescription = NativePrefix + DescriptionKey(kind);
+            instance.SetThumbnail(IconName(kind), 0u, null);
         }
     }
 

@@ -797,6 +797,8 @@ namespace Arcana
         {
             this.button = button;
             ring = NativeLayouts.Require<Window>(button, NativeLayouts.PerkPulse);
+            button.Clip = false;
+            ring.IgnoreMouse = true;
             animation = new UiAnimation("Journal HUD pulse", Paint, Hide);
         }
 
@@ -821,8 +823,8 @@ namespace Arcana
 
             Rect bounds = button.Area;
             float wave = (float)((1.0 - Math.Cos(2.0 * Math.PI * (elapsed % 1600) / 1600.0)) * 0.5);
-            float width = bounds.Width * (32.2f + PulseExpansion * wave) / 36f;
-            float height = bounds.Height * (27.2f + PulseExpansion * wave) / 30f;
+            float width = bounds.Width * (45f + PulseExpansion * wave) / 36f;
+            float height = bounds.Height * (40f + PulseExpansion * wave) / 30f;
             ring.Area = NativeLayouts.Box((bounds.Width - width) / 2f,
                 (bounds.Height - height) / 2f, width, height);
             ring.ShadeColor = UiAnimation.Tint(0xFFFFFF, PulseMinOpacity + (PulseMaxOpacity - PulseMinOpacity) * wave);

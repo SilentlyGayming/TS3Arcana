@@ -251,6 +251,7 @@ namespace Arcana
             public Sims3.SimIFace.ResourceKey GetTraitIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
             public Sims3.SimIFace.ResourceKey GetPathIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
 
+            public override string[] GetPath(bool female) { return FairyVerbs.Enchanting(); }
             protected override string GetInteractionName(Sim actor, AlchemyStation target, InteractionObjectPair pair)
             {
                 return JournalText.Get("Arcana.Station.ResearchEnchantments");

@@ -1816,30 +1816,24 @@ namespace Arcana
         internal static string Name(InteractionDefinition native, IActor actor, IGameObject target)
         {
             if (native == null) return String.Empty;
-            return ClassicName(native, actor, target) ?? native.GetInteractionName(actor, target, new InteractionObjectPair(native, target));
+            return ClassicName(native) ?? native.GetInteractionName(actor, target, new InteractionObjectPair(native, target));
         }
 
         internal static string Name(InteractionDefinition native, ref InteractionInstanceParameters parameters)
         {
             if (native == null) return String.Empty;
-            string classic = ClassicName(native, parameters.Actor, parameters.Target);
+            string classic = ClassicName(native);
             if (classic != null) return classic;
             InteractionInstanceParameters original = parameters.CloneForNewInteraction(native);
             return native.GetInteractionName(ref original);
         }
 
-        // The game names its own spells and abilities, so their classic names are found through Arcana's entry for them.
-        private static string ClassicName(InteractionDefinition native, IActor actor, IGameObject target)
+        // The game names its own spells, so their classic names are found through Arcana's entry for them.
+        private static string ClassicName(InteractionDefinition native)
         {
             if (!ArcanaSettingsStore.ClassicNames) return null;
             SpellEntry spell = SpellKnowledgeGates.EntryFor(native);
-            if (spell != null) return spell.Id == "upgrade" ? null : JournalText.Classic(spell.NameKey);
-            GenieAbility genie = GenieAbilities.For(native);
-            if (genie != null) return JournalText.Classic(genie.NameKey);
-            FairyAbility fairy = FairyNativeBindings.For(native, target);
-            if (fairy != null) return JournalText.Classic(fairy.NameKey);
-            return native.GetType().DeclaringType == typeof(TraitFunctions.ConjureApple)
-                ? JournalText.Classic(WitchAbilities.AppleKey(actor as Sim) + ".Name") : null;
+            return spell == null || spell.Id == "upgrade" ? null : JournalText.Classic(spell.NameKey);
         }
 
         // Magically Upgrade lists the upgrades by name, so its own name is the submenu's.
@@ -2368,6 +2362,7 @@ namespace Arcana
 
             if (incoming.Value(GrimoireSupply.GrantedKey) > 0f)
                 SetValue(GrimoireSupply.GrantedKey, 1f);
+            SetValue(FairyAging.OwnedKey, incoming.Value(FairyAging.OwnedKey));
             witchPerks = PerkSnapshots.Arriving(witchPerks, incoming.witchPerks, WitchProgressStore.Ledger,
                 ref witchPerkHistory, incoming.witchPerkHistory);
             fairyPerks = PerkSnapshots.Arriving(fairyPerks, incoming.fairyPerks, FairyProgressStore.Ledger,

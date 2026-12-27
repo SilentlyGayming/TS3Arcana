@@ -18,8 +18,6 @@ PALETTE = (
     ('Genie', 0xFFF9AD00),
 )
 SPECIES = tuple(name for name, _ in PALETTE)
-# The Witch meter keeps the game's own icon.
-HUD_SPECIES = tuple(name for name in SPECIES if name != 'Witch')
 STATUS_NAMES = tuple(species + kind for species in SPECIES for kind in ('Skill', 'Power'))
 
 # Action menu icons
@@ -105,6 +103,15 @@ BAR_TINTS = tuple((name, bar_tint(name, color)) for name, color in PALETTE)
 
 IMAGE = 0x2F7D0004
 LIFE_ART_SIZE = 128
+HUD_VISIBLE_ALPHA = 2
+# The native meter icon control in pixels. EA's wand ends two pixels short of the meter and shares its center line.
+HUD_ICON_WIDTH = 24
+HUD_ICON_HEIGHT = 16
+HUD_ICON_RIGHT = 22
+HUD_METER_SPAN = 17
+# Longer visible side of each icon, chosen for equal visual weight between the sun indicator and the wish frame.
+HUD_ICON_SIZES = {'Witch': 13, 'Fairy': 13, 'Genie': 13}
+MOODLET_ICON_SIZE = 40
 
 
 def hud_key(name):
@@ -129,11 +136,14 @@ def validate_life_art(data, species):
         raise ValueError('Life State art IHDR CRC mismatch: ' + species)
 
 
-def validate_png(data):
+ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+
+
+def read_rgba_png(data):
+    """Decode an 8-bit RGBA PNG of any size into its width, height and pixel rows."""
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('HUD icon is not PNG')
     offset, chunks, compressed = 8, [], bytearray()
-    interlace = 0
     while offset < len(data):
         size, = struct.unpack_from('>I', data, offset)
         kind = data[offset + 4:offset + 8]
@@ -144,26 +154,78 @@ def validate_png(data):
         chunks.append(kind)
         if kind == b'IHDR':
             width, height, depth, color, compression, filtering, interlace = struct.unpack('>IIBBBBB', body)
-            if (width, height, depth, color, compression, filtering) != (24, 16, 8, 6, 0, 0) or interlace not in (0, 1):
-                raise ValueError('HUD icons must be 24x16 8-bit RGBA PNGs')
+            if (depth, color, compression, filtering) != (8, 6, 0, 0) or interlace not in (0, 1):
+                raise ValueError('HUD icons must be 8-bit RGBA PNGs')
         if kind == b'IDAT':
             compressed.extend(body)
         offset += size + 12
     if offset != len(data) or chunks[0] != b'IHDR' or chunks[-1] != b'IEND' or chunks.count(b'IHDR') != 1:
         raise ValueError('Invalid HUD PNG structure')
-    pixels = zlib.decompress(compressed)
-    passes = ((0, 0, 1, 1),) if interlace == 0 else ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+    raw = zlib.decompress(compressed)
+    rows = [[None] * width for _ in range(height)]
     cursor = 0
-    for x, y, dx, dy in passes:
-        columns = len(range(x, 24, dx))
-        if not columns:
-            continue
-        for _ in range(y, 16, dy):
-            if cursor >= len(pixels) or pixels[cursor] > 4:
+    for x, y, dx, dy in ADAM7 if interlace else ((0, 0, 1, 1),):
+        stride = len(range(x, width, dx)) * 4
+        previous = bytes(stride)
+        for row in range(y, height, dy) if stride else ():
+            method = raw[cursor]
+            line = bytearray(raw[cursor + 1:cursor + 1 + stride])
+            if method > 4 or len(line) != stride:
                 raise ValueError('Invalid HUD PNG scanline')
-            cursor += 1 + columns * 4
-    if cursor != len(pixels):
+            for i in range(stride):
+                left, up, corner = (line[i - 4], previous[i], previous[i - 4]) if i >= 4 else (0, previous[i], 0)
+                nearest = min((abs(up - corner), 0, left), (abs(left - corner), 1, up), (abs(left + up - 2 * corner), 2, corner))[2]
+                line[i] = (line[i] + (0, left, up, (left + up) // 2, nearest)[method]) & 255
+            for i, column in enumerate(range(x, width, dx)):
+                rows[row][column] = bytes(line[4 * i:4 * i + 4])
+            previous = line
+            cursor += 1 + stride
+    if cursor != len(raw):
         raise ValueError('Invalid HUD PNG pixel data length')
+    return width, height, rows
+
+
+def resize_rgba(rows, width, height):
+    """Resample RGBA pixel rows with a Lanczos filter, weighting color by alpha."""
+    def weights(source, target):
+        scale = max(source / target, 1.0)
+        for index in range(target):
+            center = (index + .5) * source / target - .5
+            spots = range(max(0, math.ceil(center - 3 * scale)), min(source, math.floor(center + 3 * scale) + 1))
+            taps = [(spot, math.pi * (spot - center) / scale) for spot in spots]
+            taps = [(spot, 3 * math.sin(x) * math.sin(x / 3) / x ** 2 if x else 1.0) for spot, x in taps]
+            total = sum(weight for _, weight in taps)
+            yield [(spot, weight / total) for spot, weight in taps]
+
+    def blend(pixels, taps):
+        return tuple(sum(pixels[spot][channel] * weight for spot, weight in taps) for channel in range(4))
+
+    def straight(pixel):
+        alpha = min(255.0, max(0.0, pixel[3]))
+        return bytes([min(255, max(0, round(value * 255 / alpha))) for value in pixel[:3]] + [round(alpha)]) if alpha >= .5 else bytes(4)
+
+    across = list(weights(len(rows[0]), width))
+    lines = [[(r * a / 255, g * a / 255, b * a / 255, a) for r, g, b, a in row] for row in rows]
+    lines = [[blend(line, taps) for taps in across] for line in lines]
+    return [[straight(blend([line[x] for line in lines], taps)) for x in range(width)] for taps in weights(len(lines), height)]
+
+
+def meter_icon(data, size):
+    """Seat full-size artwork in the native 24x16 meter icon control, its longer visible side scaled to size pixels."""
+    width, height, rows = read_rgba_png(data)
+    visible = [(x, y) for y in range(height) for x in range(width) if rows[y][x][3] >= HUD_VISIBLE_ALPHA]
+    if not visible:
+        raise ValueError('HUD icon has no visible pixels')
+    left, right = min(x for x, _ in visible), max(x for x, _ in visible) + 1
+    top, bottom = min(y for _, y in visible), max(y for _, y in visible) + 1
+    scale = size / max(right - left, bottom - top)
+    width, height = round((right - left) * scale), round((bottom - top) * scale)
+    art = resize_rgba([row[left:right] for row in rows[top:bottom]], width, height)
+    left, top = HUD_ICON_RIGHT - width, (HUD_METER_SPAN - height) // 2
+    if left < 0 or top < 0 or top + height > HUD_ICON_HEIGHT:
+        raise ValueError('HUD icon does not fit the native control')
+    return rgba_png(HUD_ICON_WIDTH, HUD_ICON_HEIGHT, lambda x, y: art[y - top][x - left]
+                    if left <= x < left + width and top <= y < top + height else bytes(4))
 
 
 def unique(resources):
@@ -174,10 +236,9 @@ def unique(resources):
 
 def hud_resources():
     result = []
-    for species in HUD_SPECIES:
+    for species in SPECIES:
         data = (OCCULT_ICONS / species / 'HUD' / (species + 'HUD.png')).read_bytes()
-        validate_png(data)
-        result.append((hud_key(species), data))
+        result.append((hud_key(species), meter_icon(data, HUD_ICON_SIZES[species])))
     return unique(result)
 
 
@@ -253,7 +314,7 @@ def source():
         '        }',
         '',
     ]
-    for name in HUD_SPECIES:
+    for name in SPECIES:
         rows.append('        internal const ulong %s = 0x%016Xul;' % (name, hud_key(name).instance))
     for name in STATUS_NAMES:
         rows.append('        internal const ulong %sStatus = 0x%016Xul;' % (name, status_key(name).instance))
@@ -292,7 +353,7 @@ def source():
         '            switch (type)',
         '            {',
     ]
-    for name in HUD_SPECIES:
+    for name in SPECIES:
         rows.append('                case OccultTypes.%s: key = new ResourceKey(%s, 0x2F7D0004, 0); return true;' % (name, name))
     rows += [
         '                default: key = default(ResourceKey); return false;',
@@ -335,7 +396,7 @@ def rgba_png(width, height, pixel_at):
 
 HALO_FACE_WIDTH = 29
 HALO_FACE_HEIGHT = 24
-HALO_PAD = 1.6
+HALO_PAD = 8.0
 HALO_DENSITY = 4
 HALO_WIDTH = math.ceil((HALO_FACE_WIDTH + 2 * HALO_PAD) * HALO_DENSITY)
 HALO_HEIGHT = math.ceil((HALO_FACE_HEIGHT + 2 * HALO_PAD) * HALO_DENSITY)
@@ -351,7 +412,7 @@ def halo_pixel(x, y):
         return (255, 211, 95, 0)
     core = math.exp(-.5 * (distance / .36)**2)
     haze = 1 - max(0, distance) / HALO_PAD
-    alpha = max(0, min(1, (distance + .75) / .4)) * (.74 * core + .23 * haze * haze)
+    alpha = max(0, min(1, (distance + .75) / .4)) * (.60 * core + .40 * haze * haze)
     return (255, round(193 + 42 * core), round(61 + 85 * core), round(255 * alpha))
 
 
@@ -559,6 +620,16 @@ def clown_icons():
         result.append((Key(0x2F7D0004, 0, fnv64('Arcana.Moodlet.' + name)), data))
     if result[0][1] == result[1][1]:
         raise ValueError('Duplicate Clown artwork')
+    return result
+
+
+def fizzle_moodlet_icons():
+    result = []
+    for species in SPECIES:
+        name = species + 'Fizzle'
+        _, _, rows = read_rgba_png((OCCULT_ICONS / species / 'Moodlets' / (name + '.png')).read_bytes())
+        art = resize_rgba(rows, MOODLET_ICON_SIZE, MOODLET_ICON_SIZE)
+        result.append((Key(IMAGE, 0, fnv64('Arcana.Moodlet.' + name)), rgba_png(MOODLET_ICON_SIZE, MOODLET_ICON_SIZE, lambda x, y: art[y][x])))
     return result
 
 
@@ -1397,13 +1468,14 @@ def dialog():
         *status_row(STATUS_PROGRESS, SKILLS_JOURNAL_ICON),
         *status_row(STATUS_POWER, glint=True),
         surround_panel(STATUS_PANEL, flags="0x00002003"),
-        *(button(FIRST_TAB + i, tab=True) for i in range(TABS)),
         *grimoire_controls(),
         *overview_controls(),
         *front,
         *middle,
         *back,
         surround_panel(CONTENT, flags="0x00002003"),
+        # Children are drawn first in front: the page panels cover the foot of the tabs, the dialog's own face lies behind them.
+        *(button(FIRST_TAB + i, tab=True) for i in range(TABS)),
         frame_piece(FRAME_UPPER),
         frame_piece(FRAME_LOWER_LEFT),
         frame_piece(FRAME_FOOTER, two_faces=True),
@@ -1509,11 +1581,6 @@ def choice_detail_run():
     return label(0x53E00A07, font=FOOTER_FONT, align=0, export=1, area="0,0,720,30")
 
 
-def enchantment_tooltip_footer():
-    return label(0x53E00A21, font="0x062eae06", top=True, export=1,
-                 area="0,0,240,20", multiline=True)
-
-
 def choice_list_background():
     root = list_body(0x53E00A20)
     root.set("id", hex_id(1))
@@ -1552,7 +1619,6 @@ def layouts():
             (_layout_name("AbsorbNameCell"), encode(absorb_name_cell())),
             (_layout_name("AbsorbBenefit"), encode(absorb_benefit())),
             (_layout_name("ChoiceDetailRun"), encode(choice_detail_run())),
-            (_layout_name("EnchantmentTooltipFooter"), encode(enchantment_tooltip_footer())),
             (_layout_name("ChoiceListBackground"), encode(choice_list_background())),
             (_layout_name("ChoiceSortHeader"), encode(choice_sort_header())),
             (DIALOG, encode(dialog())), (HUD_BUTTON, encode(button(ENTRY, hud=True))),

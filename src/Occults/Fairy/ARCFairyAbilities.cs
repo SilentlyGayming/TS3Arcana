@@ -248,10 +248,9 @@ namespace Arcana
 
         internal static void SlowAging(Sim sim, CastingRules rules, float minutes)
         {
-            float share = rules.Fairy.Changeling ? 1f : rules.Fairy.LastLaugh ? 0.5f : 0f;
             AgingState aging = sim.SimDescription.AgingState;
-            if (share <= 0f || aging == null || !sim.SimDescription.AgingEnabled || AgingManager.Singleton == null || !AgingManager.Singleton.Enabled || aging.IsAgingInProgress()) return;
-            aging.ExtendAgingState(share * minutes / (24f * 60f));
+            if (!rules.Fairy.LastLaugh || aging == null || !sim.SimDescription.AgingEnabled || AgingManager.Singleton == null || !AgingManager.Singleton.Enabled || aging.IsAgingInProgress()) return;
+            aging.ExtendAgingState(0.5f * minutes / (24f * 60f));
         }
     }
 
@@ -305,13 +304,6 @@ namespace Arcana
             return result;
         }
 
-        // These run as the game's own socials, so the queue would show the game's name.
-        internal static string Name(InteractionInstance interaction, string native)
-        {
-            FairyAbility ability = FairyNativeBindings.For(interaction.InteractionDefinition, interaction.Target);
-            return ability == null ? native : JournalText.Classic(ability.NameKey) ?? native;
-        }
-
         internal static bool Test(InteractionInstance interaction)
         {
             InteractionInstanceParameters parameters = interaction.GetInteractionParameters();
@@ -357,7 +349,6 @@ namespace Arcana
             mJazzGraphName = (string)type.GetField("mJazzGraphName", flags).GetValue(template);
         }
         public override bool Test() { return FairyQueuedSocial.Test(this); }
-        public override string GetInteractionName() { return FairyQueuedSocial.Name(this, base.GetInteractionName()); }
         public override ThumbnailKey GetIconKey() { return OccultActionIcons.Thumbnail(Actor); }
         protected override bool Run()
         {
@@ -369,7 +360,6 @@ namespace Arcana
     public sealed class ArcanaQueuedGift : Sims3.Gameplay.Socializing.SocialInteractionA
     {
         public override bool Test() { return FairyQueuedSocial.Test(this); }
-        public override string GetInteractionName() { return FairyQueuedSocial.Name(this, base.GetInteractionName()); }
         public override ThumbnailKey GetIconKey() { return OccultActionIcons.Thumbnail(Actor); }
         protected override bool Run()
         {
@@ -858,6 +848,17 @@ namespace Arcana
                     ? new[] { root, customization, JournalText.Get("Arcana.Fairy.WingColor") }
                     : new[] { root, customization };
             }
+            if (Grouped)
+            {
+                if (FairyNativeBindings.IsTrap(Native)) return FairyVerbs.Tricks(female);
+                FairyAbility power = FairyNativeBindings.For(Native, null);
+                if (power != null)
+                {
+                    if (power.Id == "bloom") return FairyVerbs.Nature();
+                    if (power.Id == "fairy_repair") return FairyVerbs.Enchanting();
+                    if (power.Id == "gold_and_toads" || power.Id == "inner_beauty") return FairyVerbs.Tricks(female);
+                }
+            }
             string type = Native.GetType().FullName;
             bool social = type != null && type.IndexOf(".Socializing.", StringComparison.Ordinal) >= 0;
             return FairyMenuRules.Path(Native.GetPath(female), JournalText.Get("Arcana.Fairy.Menu"), Grouped, social);
@@ -1217,7 +1218,7 @@ namespace Arcana
         public sealed class Definition : InteractionDefinition<Sim, Sim, ManifestSeed>, IHasTraitIcon, IHasMenuPathIcon
         {
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return FairyPowerGate.Name(PowerId); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Nature(); }
             public ResourceKey GetTraitIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
             public ResourceKey GetPathIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
@@ -1323,7 +1324,7 @@ namespace Arcana
         public sealed class Definition : InteractionDefinition<Sim, Sim, Elfshot>, IHasTraitIcon, IHasMenuPathIcon
         {
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return FairyPowerGate.Name(PowerId); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Tricks(female); }
             public ResourceKey GetTraitIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
             public ResourceKey GetPathIcon(Sim sim, GameObject target) { return OccultActionIcons.For(sim); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
@@ -1497,7 +1498,7 @@ namespace Arcana
             public Sims3.SimIFace.ResourceKey GetPathIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
 
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return FairyPowerGate.Name(PowerId); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Nature(); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 if (actor != target || !actor.IsSelectable || actor.IsSleeping || !actor.InWorld) return false;
@@ -1511,6 +1512,20 @@ namespace Arcana
     internal static class FairyVerbs
     {
         internal static string[] Root() { return new[] { JournalText.Get("Arcana.Fairy.Menu") }; }
+        internal static string[] Nature() { return new[] { JournalText.Get("Arcana.Fairy.Menu"), JournalText.Get("Arcana.Fairy.NatureMenu") }; }
+        internal static string[] Enchanting() { return new[] { JournalText.Get("Arcana.Fairy.Menu"), JournalText.Get("Arcana.Fairy.EnchantingMenu") }; }
+        internal static string[] Emotions() { return new[] { JournalText.Get("Arcana.Fairy.Menu"), JournalText.Get("Arcana.Fairy.EmotionsMenu") }; }
+        internal static string[] Emotions(string action)
+        {
+            return new[] { JournalText.Get("Arcana.Fairy.Menu"), JournalText.Get("Arcana.Fairy.EmotionsMenu"), action };
+        }
+
+        // Use EA's localized path, including the game's ellipsis, so Elfshot joins the existing submenu.
+        private static readonly OccultFairy.FairySocialPlayTrick.Definition TrickMenu = new OccultFairy.FairySocialPlayTrick.Definition();
+        internal static string[] Tricks(bool female)
+        {
+            return FairyMenuRules.Path(TrickMenu.GetPath(female), JournalText.Get("Arcana.Fairy.Menu"), true);
+        }
 
         internal static void Install(Sim sim)
         {
@@ -1690,7 +1705,7 @@ namespace Arcana
             public Sims3.SimIFace.ResourceKey GetPathIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
 
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return FairyPowerGate.Name(PowerId); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 if (autonomous || !FairyPower.IsFairy(actor) || actor.IsSleeping || !actor.InWorld || !FairyPowerGate.Human(target)) return false;
@@ -1738,7 +1753,7 @@ namespace Arcana
             public Sims3.SimIFace.ResourceKey GetPathIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
 
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return FairyPowerGate.Name(PowerId); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 if (actor != target || !FairyPowerGate.Test(actor, target, PowerId, autonomous, ref tooltip)) return false;
@@ -1777,7 +1792,7 @@ namespace Arcana
                 SpellKnowledgeSkill state = actor == null ? null : FairyPower.Read(actor.SimDescription, false);
                 return JournalText.Format("Arcana.Fairy.Bottle.Drink", state == null ? 0 : state.FairyBottles.Count);
             }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 if (autonomous || actor != target || !FairyPower.IsFairy(actor) || !MagicLifecycle.CastingInstalled) return false;
@@ -1831,7 +1846,7 @@ namespace Arcana
             public Sims3.SimIFace.ResourceKey GetPathIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
 
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return FairyPowerGate.Name(PowerId); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 if (actor == target || !FairyPowerGate.Human(target) || !FairyPowerGate.Test(actor, target, PowerId, autonomous, ref tooltip)) return false;
@@ -1871,7 +1886,7 @@ namespace Arcana
             internal Definition(bool warm) { Warm = warm; }
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair)
             { return JournalText.Get(Warm ? "Arcana.Fairy.Influence.Warm" : "Arcana.Fairy.Influence.Cool"); }
-            public override string[] GetPath(bool female) { return new[] { JournalText.Get("Arcana.Fairy.Menu"), FairyPowerGate.Name(PowerId) }; }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(FairyPowerGate.Name(PowerId)); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 return actor != target && FairyPowerGate.Human(target) && FairyPowerGate.Test(actor, target, PowerId, autonomous, ref tooltip);
@@ -1911,7 +1926,12 @@ namespace Arcana
             internal Definition(bool good) { Good = good; }
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair)
             { return JournalText.Get(Good ? "Arcana.Fairy.Fortune.Good" : "Arcana.Fairy.Fortune.Bad"); }
-            public override string[] GetPath(bool female) { return new[] { JournalText.Get("Arcana.Fairy.Menu"), FairyPowerGate.Name(PowerId) }; }
+            public override string[] GetPath(bool female)
+            {
+                List<string> path = new List<string>(FairyVerbs.Tricks(female));
+                path.Add(FairyPowerGate.Name(PowerId));
+                return path.ToArray();
+            }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 return FairyPowerGate.Human(target) && FairyPowerGate.Test(actor, target, PowerId, autonomous, ref tooltip);
@@ -1977,7 +1997,7 @@ namespace Arcana
             internal Definition(bool joy) { Joy = joy; }
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair)
             { return JournalText.Get(Joy ? "Arcana.Fairy.Moodlet.LastingJoy.Name" : "Arcana.Fairy.Moodlet.LastingSorrow.Name"); }
-            public override string[] GetPath(bool female) { return new[] { JournalText.Get("Arcana.Fairy.Menu"), FairyPowerGate.Name(PowerId) }; }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(FairyPowerGate.Name(PowerId)); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 if (actor == target || !FairyPowerGate.Human(target) || !FairyPowerGate.Test(actor, target, PowerId, autonomous, ref tooltip)) return false;
@@ -2009,7 +2029,7 @@ namespace Arcana
             public Sims3.SimIFace.ResourceKey GetPathIcon(Sims3.Gameplay.Actors.Sim sim, Sims3.Gameplay.Abstracts.GameObject target) { return OccultActionIcons.For(sim); }
 
             protected override string GetInteractionName(Sim actor, Sim target, InteractionObjectPair pair) { return JournalText.Get("Arcana.Fairy.Bond.Release"); }
-            public override string[] GetPath(bool female) { return FairyVerbs.Root(); }
+            public override string[] GetPath(bool female) { return FairyVerbs.Emotions(); }
             protected override bool Test(Sim actor, Sim target, bool autonomous, ref GreyedOutTooltipCallback tooltip)
             {
                 return !autonomous && FairyPower.IsFairy(actor) && LastingFeelings.FindBond(FairyPower.Read(actor.SimDescription, false), target) != null;

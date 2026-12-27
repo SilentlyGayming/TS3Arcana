@@ -24,7 +24,7 @@ for component in ('Packaging', 'Resources', 'Dependencies', 'UI', 'Localization'
 from arcana_packaging import Key, LAYO, S3SA, STBL, XML, fnv64, index, read, write
 from arcana_resources import IMAGE, TREES, icons, replacement_payloads, thumbnail_payloads
 from arcana_dependencies import REQUIRED, prepare_references, validated_references, validate_fairy_native_contract, module_name, read_types
-from arcana_ui import generate_hud_keys, hud_resources, status_resources, life_state_resources, action_resources, layouts, ui_image_resources, clown_icons, enchantment_moodlet_icons
+from arcana_ui import generate_hud_keys, hud_resources, status_resources, life_state_resources, action_resources, layouts, ui_image_resources, clown_icons, enchantment_moodlet_icons, fizzle_moodlet_icons
 from arcana_localization import read_table, locale_resources
 from arcana_objects import station_resources, grimoire_object_resources
 from arcana_animations import fairy_resources, enchantment_resources, grimoire_animation_resources, check_no_overrides
@@ -146,6 +146,7 @@ def content_resources():
     resources.extend(enchantment_resources())
     resources.extend(clown_icons())
     resources.extend(enchantment_moodlet_icons())
+    resources.extend(fizzle_moodlet_icons())
     resources.extend(grimoire_object_resources())
     resources.extend(grimoire_animation_resources())
     check_no_overrides(resources)

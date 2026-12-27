@@ -425,6 +425,9 @@
       "Arcana.Fairy.Cast.FullReserve": "Requires full Magical Power.",
       "Arcana.Fairy.Cast.Suppressed": "Magic is suppressed here.",
 
+      "Arcana.Fairy.EmotionsMenu": "Emotional Magic...",
+      "Arcana.Fairy.NatureMenu": "Nature Magic...",
+      "Arcana.Fairy.EnchantingMenu": "Enchanting...",
       "Arcana.Fairy.Menu": "Fairy...",
 
       "Arcana.Fairy.WingCustomization": "Wing Customization...",
@@ -903,7 +906,7 @@
       "Arcana.Enchantment.household_green_fingers.Description": "A garden grows fond of a little attention. Nearby plants stay watered, sprout fewer weeds and reward the household with finer harvests.",
       "Arcana.Enchantment.household_green_fingers.Effect": "Keeps nearby plants watered, reduces weeds and improves harvest quality.",
 
-      "Arcana.Enchantment.household_infused_emotions.Name": "Infused Emotions",
+      "Arcana.Enchantment.household_infused_emotions.Name": "Infused Emotional Aura",
       "Arcana.Enchantment.household_infused_emotions.Description": "Some things hold more than memories. This object is steeped in a Fairy's chosen emotion, and nearby Sims soon find themselves sharing the feeling.",
       "Arcana.Enchantment.household_infused_emotions.Effect": "Applies the infused emotion's moodlet to Sims near the enchanted object.",
 
@@ -991,10 +994,8 @@
       "Arcana.Enchant.Filter.Ready": "Ingredients Available",
       "Arcana.Enchant.Filter.Unlocked": "Unlocked Enchantments",
       "Arcana.Enchant.Filter.All": "All Enchantments",
-      "Arcana.Enchant.Filter.Tooltip": "Ingredients Available shows recipes you can make with what you have. Unlocked Enchantments also shows recipes with missing ingredients. All Enchantments includes undiscovered recipes for this object.",
 
       "Arcana.Enchant.Hover": "{0}\n{1}",
-      "Arcana.Enchant.Hover.Append": "{0}\n{1}",
 
       "Arcana.Enchant.Interaction": "Enchant...",
 
@@ -1031,7 +1032,7 @@
       "Arcana.Enchant.Status.Duration": "Duration: {0}",
       "Arcana.Enchant.Status.Remaining": "Time Remaining: {0}",
       "Arcana.Enchant.Status.Uses": "Uses Remaining: {0}",
-      "Arcana.Enchant.Status.Type": "Enchantment Type: {0}",
+      "Arcana.Enchant.Status.Type": "Type: {0}",
       "Arcana.Enchant.Status.InactiveSuffix": "(Inactive)",
 
       "Arcana.Enchant.Time.Day": "1 Day",
@@ -1149,6 +1150,8 @@
 
   "## Moodlets": {
     "## Fairies": {
+      "Arcana.Fairy.Fizzle.Description": "Those sparkles didn't quite go as planned! Even fairies have their off days.",
+
       "Arcana.Fairy.Moodlet.BottledDelight.Name": "Bottled Delight",
       "Arcana.Fairy.Moodlet.BottledDelight.Description": "A sip of bottled happiness. Sweet!",
 
@@ -1247,6 +1250,8 @@
     },
 
     "## Genies": {
+      "Arcana.Genie.Fizzle.Description": "Even genies can't work miracles every time!",
+
       "Arcana.Genie.WishBuff.BadName.Name": "Infamous",
       "Arcana.Genie.WishBuff.BadName.Description": "This is not the kind of fame anyone wishes for. Sims around town are whispering, and none of it is flattering.",
 
@@ -1334,7 +1339,7 @@
     },
 
     "## Witches": {
-      "Arcana.Witch.Fizzle.Description": "That spell sputtered out in a puff of smoke! Until the frustration wears off, Magical Power will be slow to recover.",
+      "Arcana.Witch.Fizzle.Description": "That spell sputtered out in a puff of smoke! Better luck next time.",
 
       "Arcana.Witch.Fizzle.Name": "Magical Fizzle"
     }
@@ -1470,7 +1475,6 @@
       "Arcana.Journal.Grimoire.Column.Ingredients": "Ingredients",
 
       "Arcana.Journal.Grimoire.Cost.Recurring": "{0} + {1}/{2} min",
-      "Arcana.Journal.Grimoire.Cost.Upkeep": "Upkeep: {0} Magical Power every {1} Sim minutes while active.",
 
       "Arcana.Journal.Grimoire.Details.Ingredients": "Ingredients:",
       "Arcana.Journal.Grimoire.Details.TierLabel": "Tier:",
@@ -1493,7 +1497,6 @@
 
       "Arcana.Journal.Grimoire.Enchantment.Effect": "Effect: {0}",
       "Arcana.Journal.Grimoire.Enchantment.FullPower": "Uses all Maximum Magical Power and causes Fairy Exhaustion for 7 days.",
-      "Arcana.Journal.Grimoire.Enchantment.Duration": "Duration: {0}",
       "Arcana.Journal.Grimoire.Enchantment.Duration.Novice": "3 days",
       "Arcana.Journal.Grimoire.Enchantment.Duration.Apprentice": "5 days",
       "Arcana.Journal.Grimoire.Enchantment.Duration.Adept": "7 days",
@@ -1679,7 +1682,7 @@
       "Arcana.Settings.Category.Fairies": "Fairies",
 
       "Arcana.Settings.ClassicNames.Title": "Classic Spells & Enchantments",
-      "Arcana.Settings.ClassicNames.Description": "Use traditional magical names inspired by The Sims 2 for spells, enchantments and magical abilities.",
+      "Arcana.Settings.ClassicNames.Description": "Use traditional magical names inspired by The Sims 2 for spells and enchantments.",
 
       "Arcana.Settings.EnchantedObjectSparkles.Title": "Enchanted Object Sparkles",
       "Arcana.Settings.EnchantedObjectSparkles.Description": "Active enchanted objects occasionally emit magical sparkles.",
