@@ -4,6 +4,7 @@ namespace Arcana
     using global::Sims3.Gameplay;
     using global::Sims3.Gameplay.Actors;
     using global::Sims3.Gameplay.Autonomy;
+    using global::Sims3.Gameplay.CAS;
     using global::Sims3.Gameplay.Objects.Environment;
     using global::Sims3.Gameplay.Seasons;
     using global::Sims3.SimIFace;
@@ -17,6 +18,7 @@ namespace Arcana
         internal const string PerkRemoveCommand = "RemoveAllPerks";
         internal const string PowerResetCommand = "ResetMagicPower";
         internal const string FreeEnchantingCommand = "FreeEnchanting";
+        internal const string LampCommand = "SendMysticLamp";
         [Persistable(false)] private static bool freeEnchanting;
         internal static bool FreeEnchanting { get { return freeEnchanting; } }
 
@@ -40,7 +42,9 @@ namespace Arcana
                 new CommandHandler(new SpellUnlockCommand(RemovePerks, delegate { Usage("Arcana.Cheat.RemovePerks.Help"); }).Execute)),
             new Cheat(PowerResetCommand, "Arcana.Cheat.ResetPower.Help",
                 new CommandHandler(new SpellUnlockCommand(ResetPower, delegate { Usage("Arcana.Cheat.ResetPower.Help"); }).Execute)),
-            new Cheat(FreeEnchantingCommand, "Arcana.Cheat.FreeEnchanting.Help", new CommandHandler(SetFreeEnchanting))
+            new Cheat(FreeEnchantingCommand, "Arcana.Cheat.FreeEnchanting.Help", new CommandHandler(SetFreeEnchanting)),
+            new Cheat(LampCommand, "Arcana.Cheat.Lamp.Help",
+                new CommandHandler(new SpellUnlockCommand(SendLamp, delegate { Usage("Arcana.Cheat.Lamp.Help"); }).Execute))
         };
         [Persistable(false)] private static bool active;
 
@@ -49,27 +53,15 @@ namespace Arcana
             active = true;
             VerifyRegistration();
             // The console can be rebuilt after world load; check once more when the game settles.
-            try { JournalBootstrap.RunLater(VerifyRegistration); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Scheduling the cheat registration check", error); }
+            JournalBootstrap.RunLater(VerifyRegistration);
         }
 
         private static void VerifyRegistration()
         {
             if (!active) return;
             foreach (Cheat cheat in Cheats)
-            {
-                try
-                {
-                    if (!Register(cheat.Name, JournalText.Get(cheat.HelpKey), cheat.Handler, ref cheat.Registered))
-                        throw new InvalidOperationException("The native console cannot register " + cheat.Name);
-                }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Registering the " + cheat.Name + " cheat", error); }
-            }
-            try { WeatherStoneCheat.Register(); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Registering the Weather Stone cheat", error); }
+                Register(cheat.Name, JournalText.Get(cheat.HelpKey), cheat.Handler, ref cheat.Registered);
+            WeatherStoneCheat.Register();
         }
 
         private static bool Register(string name, string help, CommandHandler handler, ref bool registered)
@@ -110,53 +102,54 @@ namespace Arcana
                 Usage("Arcana.Cheat.FreeEnchanting.Help");
                 return -1;
             }
-            JournalBootstrap.TryRun("Refreshing free enchanting costs", JournalBootstrap.RefreshGrimoireCosts);
+            JournalBootstrap.RefreshGrimoireCosts();
+            return 1;
+        }
+
+        private static int SendLamp()
+        {
+            if (!GameStates.IsLiveState || !MysticLamp.Send())
+            {
+                Usage("Arcana.Cheat.Lamp.Unavailable");
+                return -1;
+            }
+            MysticVisits.Tell("Arcana.Cheat.Lamp.Sent", null, Household.ActiveHousehold.LotHome);
             return 1;
         }
 
         private delegate int Unlock(Sim selected);
 
-        private static int Run(string action, string selectKey, string successKey, Predicate<Sim> eligible, Unlock unlock)
+        private static int Run(string selectKey, string successKey, Predicate<Sim> eligible, Unlock unlock)
         {
-            try
+            Sim selected = Sim.ActiveActor;
+            if (selected == null || selected.HasBeenDestroyed || !eligible(selected))
             {
-                Sim selected = Sim.ActiveActor;
-                if (selected == null || selected.HasBeenDestroyed || !eligible(selected))
-                {
-                    Usage(selectKey);
-                    return -1;
-                }
-                int count = unlock(selected);
-                if (count < 0) { SpellKnowledge.Notify(selected, "Arcana.Cheat.CannotSave"); return -1; }
-                SpellKnowledge.Notify(selected, successKey, selected.FullName, count);
-                JournalBootstrap.RefreshMeter();
-                JournalBootstrap.RefreshPerkPoints();
-                return 1;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.Report(action, error);
-                Usage("Arcana.Cheat.CannotSave");
+                Usage(selectKey);
                 return -1;
             }
+            int count = unlock(selected);
+            if (count < 0) { SpellKnowledge.Notify(selected, "Arcana.Cheat.CannotSave"); return -1; }
+            SpellKnowledge.Notify(selected, successKey, selected.FullName, count);
+            JournalBootstrap.RefreshMeter();
+            JournalBootstrap.RefreshPerkPoints();
+            return 1;
         }
 
         private static int UnlockSpells()
         {
-            return Run("Unlocking all ordinary spells", "Arcana.Cheat.SelectWitch", "Arcana.Cheat.UnlockAll.Success",
+            return Run("Arcana.Cheat.SelectWitch", "Arcana.Cheat.UnlockAll.Success",
                 MagicCasters.IsCaster, SpellKnowledge.UnlockAllOrdinary);
         }
 
         private static int UnlockEnchantments()
         {
-            return Run("Unlocking all enchantment recipes", "Arcana.Cheat.UnlockEnchantments.SelectFairy",
+            return Run("Arcana.Cheat.UnlockEnchantments.SelectFairy",
                 "Arcana.Cheat.UnlockEnchantments.Success", EnchantmentKnowledge.IsFairy, EnchantmentKnowledge.UnlockAll);
         }
 
         private static int UnlockPerks()
         {
-            return Run("Unlocking all perks", "Arcana.Cheat.UnlockPerks.SelectCaster", "Arcana.Cheat.UnlockPerks.Success",
+            return Run("Arcana.Cheat.UnlockPerks.SelectCaster", "Arcana.Cheat.UnlockPerks.Success",
                 MagicCasters.IsCaster, GrantPerks);
         }
 
@@ -179,7 +172,7 @@ namespace Arcana
 
         private static int RemovePerks()
         {
-            return Run("Removing selected occult perks", "Arcana.Cheat.UnlockPerks.SelectCaster", "Arcana.Cheat.RemovePerks.Success",
+            return Run("Arcana.Cheat.UnlockPerks.SelectCaster", "Arcana.Cheat.RemovePerks.Success",
                 MagicCasters.IsCaster, ClearPerks);
         }
 
@@ -203,7 +196,7 @@ namespace Arcana
 
         private static int ResetPower()
         {
-            return Run("Refilling selected occult Magical Power", "Arcana.Cheat.UnlockPerks.SelectCaster", "Arcana.Cheat.ResetPower.Success",
+            return Run("Arcana.Cheat.UnlockPerks.SelectCaster", "Arcana.Cheat.ResetPower.Success",
                 MagicCasters.IsCaster, RefillPower);
         }
 
@@ -279,8 +272,6 @@ namespace Arcana
         {
             if (ready && !string.IsNullOrEmpty(CommandSystem.GetCommandHelp(name))) return;
             ready = CommandSystem.RegisterCommand(name, JournalText.Get("Arcana.Cheat.Weather.Help"), Handler);
-            if (!ready || string.IsNullOrEmpty(CommandSystem.GetCommandHelp(name)))
-                throw new InvalidOperationException("The console could not register " + name);
         }
 
         internal static int Execute(object[] arguments)
@@ -305,42 +296,23 @@ namespace Arcana
                 return -1;
             }
             int requestedGeneration = generation;
-            try
+            JournalBootstrap.RunLater(delegate
             {
-                JournalBootstrap.RunLater(delegate
-                {
-                    if (requestedGeneration == generation && GameStates.IsLiveState) Activate(selected);
-                });
-                Say("Arcana.Cheat.Weather.Queued");
-                return 1;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.Report("Queueing Weather Stone activation", error);
-                Say("Arcana.Cheat.Weather.Failed");
-                return -1;
-            }
+                if (requestedGeneration == generation && GameStates.IsLiveState) Activate(selected);
+            });
+            Say("Arcana.Cheat.Weather.Queued");
+            return 1;
         }
 
         private static void Activate(Sim selected)
         {
-            try
+            string weather, reason;
+            if (!StoneAccess.ActivateSelectedWeather(WeatherStone.Instance, selected, out weather, out reason))
             {
-                string weather, reason;
-                if (!StoneAccess.ActivateSelectedWeather(WeatherStone.Instance, selected, out weather, out reason))
-                {
-                    if (!string.IsNullOrEmpty(reason)) Say(reason, JournalText.Get(weather), Name);
-                    return;
-                }
-                Say("Arcana.Cheat.Weather.Summoned", JournalText.Get(weather));
+                Say(string.IsNullOrEmpty(reason) ? "Arcana.Cheat.Weather.Failed" : reason, JournalText.Get(weather), Name);
+                return;
             }
-            catch (ResetException) { throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.Report("Activating the selected supernatural's Weather Stone effect", error);
-                Say("Arcana.Cheat.Weather.Failed");
-            }
+            Say("Arcana.Cheat.Weather.Summoned", JournalText.Get(weather));
         }
 
         private static void ShowStatus()

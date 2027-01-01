@@ -136,8 +136,6 @@ namespace Arcana
 
         private static readonly float[] CaptionWidths = { 49f, 60f, 53f, 56f, 65f, 105f };
         private readonly float[] captionWidths = new float[CategoryCount];
-        private static readonly Color ActiveTabColor = new Color(0xFFBBC6E2);
-        private static readonly Color InactiveTabColor = new Color(0xFFA5C6E6);
         private static readonly Color TextColor = new Color(0xFF0B246E);
         private static readonly Color MutedColor = new Color(0xFF5F78A3);
         private static readonly Color AffordableColor = new Color(0xFF28763C);
@@ -149,7 +147,6 @@ namespace Arcana
         private readonly SPJournalWindow journal;
         private readonly Button[] tabs = new Button[CategoryCount];
         private readonly Window[] icons = new Window[CategoryCount];
-        private readonly Text[] captions = new Text[CategoryCount];
         private readonly SectionFrame tableFrame;
         private readonly Window listPanel;
         private readonly Window listBody;
@@ -249,21 +246,21 @@ namespace Arcana
         private SPJournalGrimoire(SPJournalWindow journal)
         {
             this.journal = journal;
+            emptyMessage = journal.Label(NativeLayouts.GrimoireEmptyList, "", 0, 0, 200, 40);
+            emptyMessage.TextColor = TextColor;
+            emptyMessage.IgnoreMouse = true;
             for (int i = 0; i < CategoryCount; i++)
             {
                 int index = i;
                 entries[i] = new List<GrimoireEntry>();
                 sorted[i] = new List<GrimoireEntry>();
-                tabs[i] = journal.Button(NativeLayouts.GrimoireFirstTab + (uint)i, "",
+                tabs[i] = journal.Button(NativeLayouts.GrimoireFirstTab + (uint)i, Categories[i],
                     0f, 0f, 100f, 39f, delegate { Select(index); });
                 icons[i] = journal.Control<Window>(NativeLayouts.GrimoireFirstIcon + (uint)i);
                 icons[i].IgnoreMouse = true;
-                captions[i] = journal.Label(NativeLayouts.GrimoireFirstCaption + (uint)i,
-                    Categories[i], 0f, 0f, CaptionWidths[i], 39f);
-                captions[i].IgnoreMouse = true;
-                captions[i].TextColor = TextColor;
-                captions[i].AutoSize(false);
-                float measured = captions[i].Area.Width;
+                emptyMessage.Caption = Categories[i];
+                emptyMessage.AutoSize(false);
+                float measured = emptyMessage.Area.Width;
                 captionWidths[i] = measured > 1f ? (float)Math.Ceiling(measured) : CaptionWidths[i];
             }
 
@@ -363,10 +360,6 @@ namespace Arcana
                 delegate { ScrollBy(-1); });
             downArrow = journal.Button(NativeLayouts.GrimoireScrollDown, "", 0, 0, ScrollWidth, ScrollArrowHeight,
                 delegate { ScrollBy(1); });
-            emptyMessage = journal.Label(NativeLayouts.GrimoireEmptyList,
-                EmptyMessages[0], 0, 0, 200, 40);
-            emptyMessage.TextColor = TextColor;
-            emptyMessage.IgnoreMouse = true;
 
             listPanel.MouseWheel += OnWheel;
             scrollTrack.MouseWheel += OnWheel;
@@ -381,7 +374,7 @@ namespace Arcana
             scrollThumb.MouseUp += OnThumbUp;
             journal.RootWindow.MouseUp += OnThumbUp;
             journal.RootWindow.MouseMove += OnRootMove;
-            ingredientRefresh = new UiAnimation("Grimoire ingredient refresh", delegate(int elapsed)
+            ingredientRefresh = new UiAnimation(delegate(int elapsed)
             {
                 if (!visible || !ShowsIngredients) return false;
                 if (elapsed - lastIngredientRefresh >= 1000)
@@ -458,12 +451,7 @@ namespace Arcana
             category = index;
             hoverRow = -1;
             EndDrag();
-            for (int i = 0; i < CategoryCount; i++)
-            {
-                tabs[i].Selected = i == index;
-                tabs[i].ShadeColor = i == index ? ActiveTabColor : InactiveTabColor;
-                tabs[i].Invalidate();
-            }
+            for (int i = 0; i < CategoryCount; i++) tabs[i].Selected = i == index;
             if (tabFaces != null) tabFaces.Show(index);
             if (laidOut) Layout();
             RefreshHeader();
@@ -904,7 +892,6 @@ namespace Arcana
             {
                 tabs[i].Visible = show;
                 icons[i].Visible = show;
-                captions[i].Visible = show;
             }
             tableFrame.Show(show);
             listPanel.Visible = show;
@@ -933,17 +920,15 @@ namespace Arcana
             const float gap = 8f;
             float paneWidth = WindowGeometry.ContentWidth - 2f * WindowGeometry.ContentInset;
             float tabWidth = (paneWidth - (CategoryCount - 1) * gap) / CategoryCount;
+            // The button centers its caption beside this room, and neither shrinks with the window.
+            float iconRoom = (IconSize + IconGap) * NativeLayouts.UIScale();
             for (int position = 0; position < CategoryCount; position++)
             {
                 int i = CategoryOrder[position];
                 float x = margin + position * (tabWidth + gap);
                 journal.Place(tabs[i], x, TabTop, tabWidth, 39f);
-                float captionWidth = Math.Min(captionWidths[i], tabWidth - IconSize - IconGap - 8f);
-                float combined = IconSize + IconGap + captionWidth;
-                float groupX = x + (tabWidth - combined) / 2f;
-                journal.Place(icons[i], groupX, TabTop + 6.5f, IconSize, IconSize);
-                journal.Place(captions[i], groupX + IconSize + IconGap,
-                    TabTop, captionWidth, 39f);
+                float combined = (iconRoom + captionWidths[i]) / journal.LayoutScale;
+                journal.Place(icons[i], x + Math.Max(4f, (tabWidth - combined) / 2f), TabTop + 6.5f, IconSize, IconSize);
             }
             float paneHeight = PaneHeight - (VisibleRows - PageRows) * RowHeight;
             float descriptionHeight = DescriptionHeight + (VisibleRows - PageRows) * RowHeight;

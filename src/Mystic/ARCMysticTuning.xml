@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<base>
+  <Current_Tuning>
+    <!-- Simoleons charged when she arrives. 0 shows as Free on the phone. -->
+    <kServiceFee value="0" />
+    <!-- Sim minutes between the call and her setting off on foot. -->
+    <kArrivalDelayMinutes value="30" />
+    <kVisitHours value="5" />
+    <!-- She stays at least this much longer after someone talks to her or buys something. -->
+    <kExtraHoursAfterSocializing value="0.5" />
+    <!-- Tries to reach the household, or to leave it, before giving up. -->
+    <kRouteAttempts value="3" />
+
+    <!-- The stock is drawn again after this many Sim hours, the next time someone needs it. -->
+    <kStockRefreshHours value="48" />
+    <!-- Stock pairs are the least and the most of each item. Chances are percentages. -->
+    <kLovePotionStock value="1, 3" />
+    <kLovePotionChance value="100" />
+    <kFairyDustStock value="2, 5" />
+    <kFairyDustChance value="85" />
+    <kTarotDeckStock value="1, 1" />
+    <kTarotDeckChance value="100" />
+    <!-- Choices are how many different items of the kind she carries at once. -->
+    <kIngredientChoices value="6" />
+    <kIngredientStock value="2, 6" />
+    <kGemChoices value="4" />
+    <kGemStock value="1, 2" />
+    <kEnchantedChoices value="3" />
+    <kEnchantedStock value="1, 1" />
+
+    <kLovePotionPrice value="150" />
+    <kFairyDustPrice value="45" />
+    <kTarotDeckPrice value="666" />
+    <!-- Multiplies the game's own price. -->
+    <kIngredientMarkup value="1.5" />
+    <kGemMarkup value="1.25" />
+    <!-- Ingredients and uncut gems worth more than this are never offered. -->
+    <kMostNativeValue value="500" />
+    <!-- Added to the object's catalog price: Tier I, Tier II. -->
+    <kEnchantmentPrices value="120, 260" />
+
+    <kIrresistibleHours value="6" />
+    <kIrresistibleMood value="15" />
+
+    <!-- Blind dates. The slider starts at the least, moves in steps and stops at the most, or at the household's funds. -->
+    <kBlindDateLeastFee value="50" />
+    <kBlindDateMostFee value="5000" />
+    <kBlindDateFeeStep value="25" />
+    <kBlindDateFirstFee value="1000" />
+    <!-- Fees at which the match improves: slight, moderate, strong, best. Anything lower finds the worst match. -->
+    <kBlindDateTiers value="500, 1000, 2500, 4000" />
+    <!-- Pull toward high attraction scores for slight, moderate and strong. 0 is purely random. -->
+    <kBlindDatePreference value="1, 3, 8" />
+    <!-- The best and worst matches are picked among this many Sims. -->
+    <kBlindDateBestChoices value="3" />
+    <!-- For the worst match, how much each evil, mean or slob trait and each trait opposite to the caller's counts, next to a low attraction score. -->
+    <kBlindDateAwfulTrait value="60" />
+    <kBlindDateOppositeTrait value="30" />
+    <!-- Minutes between her phone call and the date setting off on foot. -->
+    <kBlindDateDelayMinutes value="30" />
+    <!-- How many Sims are asked before she gives up, and how many minutes each has to reach the door. -->
+    <kBlindDateTries value="3" />
+    <kBlindDateWaitMinutes value="120" />
+
+    <kFortunePrice value="100" />
+    <!-- A Sim turns down a reading from someone they like this little. -->
+    <kReadingLeastLiking value="-40" />
+    <!-- What a free reading adds to the relationship. -->
+    <kReadingLiking value="8" />
+    <kFortuneCooldownDays value="3" />
+    <kFortuneHours value="24" />
+    <kDeathHours value="12" />
+    <!-- Added to the attraction score. The game counts 70 or more as attracted. -->
+    <kLoversAttraction value="25" />
+    <!-- Fractions: 0.25 is 25% faster learning, 0.5 is 50% faster Magical Power. -->
+    <kHierophantLearning value="0.25" />
+    <kMagicianRegeneration value="0.5" />
+    <!-- Alchemy and Magical Proficiency. -->
+    <kPriestessExperience value="0.5" />
+    <!-- Careers with job performance. -->
+    <kEmperorPerformance value="0.25" />
+    <!-- Athletic learning, and how many times faster exercise fatigue wears off. -->
+    <kChariotLearning value="0.25" />
+    <kChariotRecovery value="2" />
+    <!-- Added to the chance of winning a fight, up to 95%. -->
+    <kStrengthFightBonus value="0.2" />
+    <!-- Multiplies how fast Social falls. -->
+    <kHermitSocialDecay value="0.25" />
+    <!-- Added to relationship changes from socials. Justice counts friendly gains and mean losses, Judgement gains with Sims on bad terms or in the middle of a betrayal. -->
+    <kHermitRelationships value="-0.25" />
+    <kJusticeRelationships value="0.25" />
+    <kJudgementRelationships value="0.5" />
+    <!-- Job performance and skill gain. -->
+    <kHangedManProgress value="-0.25" />
+    <!-- Multiplies how long negative moodlets last. -->
+    <kTemperanceDuration value="0.75" />
+    <!-- Extra relationship lost with a partner who is caught cheating. -->
+    <kDevilJealousy value="20" />
+    <!-- Extra Lifetime Happiness from fulfilled wishes. -->
+    <kStarHappiness value="0.5" />
+    <!-- Job performance, skill gain and relationship gains. -->
+    <kWorldBonus value="0.25" />
+    <!-- Percentage points added to spell accuracy. -->
+    <kMoonAccuracy value="10" />
+    <!-- Multiplies how fast needs fall. -->
+    <kSunDecay value="0.75" />
+    <kSunMood value="25" />
+    <kWheelMood value="15" />
+    <kTowerMood value="-15" />
+    <kDeathMood value="-20" />
+    <kFoolMood value="10" />
+    <kEmpressMood value="15" />
+    <kEmperorMood value="15" />
+    <kChariotMood value="15" />
+    <kStrengthMood value="15" />
+    <kHangedManMood value="-10" />
+    <kTemperanceMood value="10" />
+    <kDevilMood value="10" />
+    <kStarMood value="20" />
+    <kWorldMood value="30" />
+
+    <!-- Percent chance each day for the played household, plus this much for every milestone after the first. -->
+    <kLampChance value="2" />
+    <kLampChancePerMilestone value="1" />
+    <kLampMostChance value="5" />
+    <!-- Hour of the day when she decides. -->
+    <kLampHour value="22" />
+    <!-- Milestones: hit books and masterpieces at the top of the skill, and celebrity stars. -->
+    <kLampBooks value="5" />
+    <kLampMasterpieces value="5" />
+    <kLampCelebrityLevel value="4" />
+  </Current_Tuning>
+</base>

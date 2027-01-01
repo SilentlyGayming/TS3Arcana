@@ -320,6 +320,7 @@ namespace Arcana
                 UpdateContextAlarm();
                 EnchantmentEffects.Pulse(sims);
             }
+            else if (EnchantmentEffects.HasAttraction || LovePotion.Drinkers.Count > 0 || MysticFortunes.AnyLovers) EnchantmentEffects.PulseAttraction();
             EnchantmentSparkles.Pulse();
             SupernaturalVisitors.Pulse(true);
             EnchantmentEffects.PulseClownMood();
@@ -612,8 +613,8 @@ namespace Arcana
                 return;
             }
             if (contextWatch != AlarmHandle.kInvalidHandle) return;
-            JournalBootstrap.TryRun("Starting enchantment hover text", EnchantmentHoverTips.Start);
-            contextWatch = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, PollContext,
+            EnchantmentHoverTips.Start();
+            contextWatch = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, OnMinute,
                 1f, TimeUnit.Minutes, "Arcana enchantment context", AlarmType.NeverPersisted, null);
         }
 
@@ -662,7 +663,7 @@ namespace Arcana
             return ListenerAction.Keep;
         }
 
-        private static void QueueContextRefresh()
+        internal static void QueueContextRefresh()
         {
             if (!contextWatching || contextRefreshPending) return;
             contextRefreshPending = true;
@@ -671,29 +672,22 @@ namespace Arcana
             {
                 if (queuedVersion != contextRefreshVersion) return;
                 contextRefreshPending = false;
-                try { RefreshNow(); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Refreshing moved enchanted objects", error); }
+                RefreshNow();
             });
         }
+
+        private static void OnMinute() { JournalBootstrap.TryRun(PollContext); }
 
         private static void PollContext()
         {
             if (!contextWatching || contextRefreshPending || unchecked(System.Environment.TickCount - nextContextPoll) < 0) return;
-            WatchContextSafely();
+            WatchContext();
             EnchantmentSparkles.Pulse();
 
             List<ulong> presentation = new List<ulong>();
             foreach (KeyValuePair<ulong, Dictionary<string, List<EnchantmentRecord>>> entry in carried)
                 if (entry.Value.ContainsKey("inventory_daywalker") || entry.Value.ContainsKey("inventory_looking_lively") || entry.Value.ContainsKey(EnchantmentTuning.Moonbound) || entry.Value.ContainsKey(EnchantmentTuning.BetterTogether)) presentation.Add(entry.Key);
             EnchantmentEffects.ReconcilePresentationCarriers(presentation);
-        }
-
-        private static void WatchContextSafely()
-        {
-            try { WatchContext(); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Watching enchanted objects", error); }
         }
 
         internal static void WatchContext()
@@ -1012,7 +1006,7 @@ namespace Arcana
             }
             catch (Exception error)
             {
-                JournalBootstrap.Report("Packing enchanted items for travel", error);
+                JournalBootstrap.Report(error);
                 return current ?? new List<string>();
             }
         }

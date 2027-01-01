@@ -4,7 +4,7 @@ import re
 import struct
 from itertools import product
 from arcana_packaging import Key, STBL, fnv64
-from arcana_resources import ROOT, TREES, class_text, file_text
+from arcana_resources import FORTUNES, ROOT, TREES, class_text, file_text
 
 CATALOGS = ROOT / "src" / "Localization"
 NATIVE = CATALOGS / "native.json"
@@ -38,6 +38,7 @@ FIXED = (
     "Arcana.Witch.Rank.{Full,Description}.Uninitiated",
     "Arcana.Genie.Rank.{Full,Description}.Dormant",
     "Arcana.Fairy.Rank.{Full,Description}.Budding",
+    f"Arcana.Mystic.Fortune.{{{','.join(FORTUNES)}}}.{{1,2,3}}",
 )
 # Text the game looks up itself. Moodlets get this prefix; catalog objects name their own keys.
 MOODLET_PREFIX = "Gameplay/Excel/buffs/BuffList:"
@@ -47,10 +48,15 @@ MOODLETS = (
 )
 FIXED_MOODLETS = (
     "Arcana.Witch.Fizzle.{Name,Description}", "Arcana.{Fairy,Genie}.Fizzle.Description", "Arcana.Genie.Exhaustion.{Name,Description}", "Arcana.Ability.genie_lamp.{Name,Description}",
-    "Arcana.Genie.WishBuff.{Beauty,Career,Joy,Love,GoneWrong}.{Name,Description}",
+    "Arcana.Genie.WishBuff.{Beauty,Career,Joy,Love,GoneWrong}.{Name,Description}", "Arcana.Mystic.Irresistible.{Name,Description}",
+    f"Arcana.Mystic.Fortune.{{{','.join(FORTUNES)}}}.{{Name,Description}}", "Arcana.SlowNeeds.{Name,Description}",
 )
 OBJECT_KEYS = {"CatalogObjects/Name:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Name",
-               "CatalogObjects/Description:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Description"}
+               "CatalogObjects/Description:arcanaGrandioseGrimoire": "Arcana.Grimoire.Catalog.Description",
+               "CatalogObjects/Name:arcanaTarotDeck": "Arcana.Tarot.Name",
+               "CatalogObjects/Description:arcanaTarotDeck": "Arcana.Tarot.Description",
+               "Gameplay/Excel/AlchemyRecipes/AlchemyRecipes:ArcanaLovePotion": "Arcana.Mystic.LovePotion.Name",
+               "Gameplay/Excel/AlchemyRecipes/AlchemyRecipes:ArcanaLovePotionDesc": "Arcana.Mystic.LovePotion.Description"}
 STATION_KEYS = ("Arcana.Station.Name", "Arcana.Station.Description")
 
 KEY = re.compile(r"Arcana(?:\.[A-Za-z0-9_]+)+")

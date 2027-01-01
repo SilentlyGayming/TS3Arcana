@@ -1,6 +1,7 @@
 namespace Arcana
 {
     using global::System.Collections.Generic;
+    using global::System.Reflection;
     using global::Sims3.Gameplay.Actors;
     using global::Sims3.Gameplay.ActorSystems;
     using global::Sims3.Gameplay.Socializing;
@@ -66,6 +67,10 @@ namespace Arcana
             return true;
         }
 
+        private static readonly FieldInfo InfoField = typeof(Buff).GetField("mInfo", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        internal static Buff.BuffData Info(Buff buff) { return (Buff.BuffData)InfoField.GetValue(buff); }
+
         internal static void Add(BuffNames id, Buff buff, string enumName)
         {
             BuffManager.BuffDictionary.Add((ulong)id, buff.CreateBuffInstance());
@@ -89,7 +94,7 @@ namespace Arcana
             {
                 BuffInstance template;
                 if (!BuffManager.BuffDictionary.TryGetValue((ulong)moodlet.Id, out template)) continue;
-                ((Buff.BuffData)LuckMoodlet.Info.GetValue(template.mBuff)).mBuffName = JournalText.Shown("Arcana.Fairy.Moodlet." + moodlet.Name + ".Name");
+                OccultMoodlets.Info(template.mBuff).mBuffName = JournalText.Shown("Arcana.Fairy.Moodlet." + moodlet.Name + ".Name");
                 template.mBuffName = template.mBuff.BuffName;
                 foreach (Sim sim in sims)
                 {

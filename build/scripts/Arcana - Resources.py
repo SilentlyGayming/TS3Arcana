@@ -87,12 +87,13 @@ class Tree:
         return self.icons / (perk + ".png")
 
 
-WITCH = Tree("WitchTree", ROOT / "assets" / "UI" / "Icons" / "Occult" / "Witch" / "Powers", "SupernaturalExpanded.WitchIcon.",
+WITCH = Tree("WitchTree", ROOT / "assets" / "UI" / "Icons" / "Perks" / "Witch", "SupernaturalExpanded.WitchIcon.",
              0x53E12000, "Arcana.Witch.Perk.", "Witch")
-GENIE = Tree("GenieTree", ROOT / "assets" / "UI" / "Icons" / "Occult" / "Genie" / "Powers", "SupernaturalExpanded.GenieIcon.",
+GENIE = Tree("GenieTree", ROOT / "assets" / "UI" / "Icons" / "Perks" / "Genie", "SupernaturalExpanded.GenieIcon.",
              0x53E14000, "Arcana.Genie.Perk.", "Genie", paths=2, ultimate=True)
-FAIRY = Tree("FairyTree", ROOT / "assets" / "UI" / "Icons" / "Occult" / "Fairy" / "Powers", "SupernaturalExpanded.FairyIcon.", 0x53E16000, "Arcana.Fairy.Perk.", "Fairy", paths=4, ultimate=True)
+FAIRY = Tree("FairyTree", ROOT / "assets" / "UI" / "Icons" / "Perks" / "Fairy", "SupernaturalExpanded.FairyIcon.", 0x53E16000, "Arcana.Fairy.Perk.", "Fairy", paths=4, ultimate=True)
 TREES = (WITCH, GENIE, FAIRY)
+FORTUNES = re.findall(r'\w+', re.search(r'enum FortuneCard\s*\{([^}]*)\}', file_text(ROOT, 'MysticFortunes')).group(1))
 
 
 def icons(tree=WITCH):

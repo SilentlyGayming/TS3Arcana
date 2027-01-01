@@ -23,7 +23,6 @@ namespace Arcana
     public sealed class ClownSobbing : Interaction<Sim, Sim>, Sims3.Gameplay.Interfaces.IAllowFacialIdles
     {
         internal bool Wander;
-        internal bool CryStarted, CryFinished;
         internal SupernaturalVisit Visit;
         internal bool Arrival, Cry, Leaving, WalkBack;
         private bool smokeStarted;
@@ -102,13 +101,11 @@ namespace Arcana
                     return false;
                 if (Cry)
                 {
-                    CryStarted = true;
                     string clip = reactions[Visit.NextClip];
                     Visit.NextClip = (Visit.NextClip + 1) % reactions.Length;
                     float delay = RandomUtil.GetFloat(SupernaturalVisitorRules.ClownCryMinMinutes, SupernaturalVisitorRules.ClownCryMaxMinutes);
                     Visit.NextAction = SimClock.CurrentTicks + SimClock.ConvertToTicks(delay, TimeUnit.Minutes);
                     Play(clip);
-                    CryFinished = eventFired;
                 }
 
                 if (Wander && Owned && !Actor.HasExitReason(ExitReason.Default))
@@ -201,59 +198,27 @@ namespace Arcana
             }
         }
 
-        internal static bool Smoke(Sim sim)
+        // Placed in the world so it survives an invisible or fading actor.
+        internal static void Smoke(Sim sim)
         {
-            // World-space one-shot. It must survive an invisible or fading actor.
-            try
-            {
-                if (GameUtils.IsInstalled(ProductVersion.EP6) && StartSmoke("ep6GenieAppearSmoke_main", sim.Position))
-                    return true;
-                return StartSmoke("ep7WandDuelSmokeHit_main", sim.Position + Vector3.UnitY);
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Tragic Clown smoke", error);
-                return false;
-            }
-        }
-
-        private static bool StartSmoke(string effect, Vector3 position)
-        {
-            VisualEffect fx = VisualEffect.Create(effect);
-            if (fx == null)
-                return false;
-            try
-            {
-                fx.SetPosAndOrient(position, Vector3.UnitX, Vector3.UnitZ);
-                if (!fx.Start(VisualEffect.TransitionType.HardTransition))
-                    return false;
-                fx.SetAutoDestroy(true);
-                fx = null;
-                return true;
-            }
-            finally
-            {
-                if (fx != null)
-                    fx.Dispose();
-            }
+            bool genie = GameUtils.IsInstalled(ProductVersion.EP6);
+            VisualEffect fx = VisualEffect.Create(genie ? "ep6GenieAppearSmoke_main" : "ep7WandDuelSmokeHit_main");
+            if (fx == null) return;
+            fx.SetPosAndOrient(genie ? sim.Position : sim.Position + Vector3.UnitY, Vector3.UnitX, Vector3.UnitZ);
+            fx.SubmitOneShotEffect(VisualEffect.TransitionType.HardTransition);
         }
 
         private void FinishFade()
         {
             if (Leaving && !Visit.Faded)
             {
-                smokeStarted = Smoke(Actor);
+                Smoke(Actor);
                 Actor.FadeOut(false, false, 0.45f);
                 Visit.Faded = true;
             }
             else if (Arrival && Visit.Arriving)
             {
-                if (!smokeStarted)
-                    smokeStarted = Smoke(Actor);
+                if (!smokeStarted) Smoke(Actor);
                 SupernaturalVisitors.Reveal(Visit, Actor);
             }
         }
@@ -298,7 +263,10 @@ namespace Arcana
                             graph.AddOneShotScriptEventHandler(101u, OnMotion);
                             graph.EnterState("x", "Enter");
                             if (Owned && Arrival)
-                                smokeStarted = Smoke(Actor);
+                            {
+                                Smoke(Actor);
+                                smokeStarted = true;
+                            }
                             if (Owned)
                                 graph.RequestState("x", "Play Animation");
                             if (Owned)
@@ -834,14 +802,8 @@ namespace Arcana
                             QueueVisitorAction(visit, visitor, now);
                         }
                     }
-                    catch (ResetException)
-                    {
-                        throw;
-                    }
-                    catch (Exception error)
-                    {
-                        JournalBootstrap.ReportOnce("Supernatural visitor upkeep for " + visit.SimId, error);
-                    }
+                    catch (ResetException) { throw; }
+                    catch (Exception error) { JournalBootstrap.Report(error); }
                 }
 
                 if (version != worldVersion)
@@ -863,37 +825,18 @@ namespace Arcana
 
                 if (spirits.Count > 0 || activeSpirits)
                 {
-                    try { UpdateSpirits(spirits, now, allowSpawn, version); }
-                    catch (ResetException) { throw; }
-                    catch (Exception error) { JournalBootstrap.ReportOnce("Restless Spirits", error); }
+                    UpdateSpirits(spirits, now, allowSpawn, version);
                     if (version != worldVersion) return;
                 }
                 if (!allowSpawn || CountVisitors() >= SupernaturalVisitorRules.MaxClowns)
                     return;
                 foreach (GameObject source in clowns.Values)
-                    try
-                    {
-                        if (StartVisitCooldown(source.LotCurrent.LotId, now, true) == null || !RandomUtil.RandomChance(SupernaturalVisitorRules.ClownChance))
-                            continue;
-                        SpawnVisitor(source, now);
-                        break;
-                    }
-                    catch (ResetException)
-                    {
-                        throw;
-                    }
-                    catch (Exception error)
-                    {
-                        JournalBootstrap.ReportOnce("Tragic Clown arrival", error);
-                    }
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.Report("Supernatural visitor upkeep", error);
+                {
+                    if (StartVisitCooldown(source.LotCurrent.LotId, now, true) == null || !RandomUtil.RandomChance(SupernaturalVisitorRules.ClownChance))
+                        continue;
+                    SpawnVisitor(source, now);
+                    break;
+                }
             }
             finally
             {

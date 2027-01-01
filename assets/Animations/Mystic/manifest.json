@@ -1,0 +1,184 @@
+[
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "54B433BA4DE75BBB",
+    "file": "a2o_arcana_tarot_putAwayBad_arcanaTarotCard.clip.bin",
+    "sha256": "5610ab3c3ef65ff205416350e15b74ce1e421d2483602954302b3a6c526fd710"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "2C3BA5AC5CBF4449",
+    "file": "a2o_arcana_tarot_putAwaySelfBad_arcanaTarotCard.clip.bin",
+    "sha256": "69410d6a83f05d1860917cb69863263c1cd7b3a8efa382eab1837694f3cc0a54"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "3D9B858674277632",
+    "file": "a2o_arcana_tarot_putAwaySelf_arcanaTarotCard.clip.bin",
+    "sha256": "62b6e1db737d924a9e96a4a071d2778a0c4d15894cf894cac2e42d85421872b3"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "2547D2B3E594513C",
+    "file": "a2o_arcana_tarot_putAway_arcanaTarotCard.clip.bin",
+    "sha256": "79ee622c735f583e91d33b7cc400bb71ac7e9c9bd91b89fcdc9d91994ab886dd"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "5D85A4687010BC0D",
+    "file": "a2o_arcana_tarot_revealBad_arcanaTarotCard.clip.bin",
+    "sha256": "39d5d494286efd216e36745ee8cbcecba46d2cd7bb0d505b63307cb34346bf02"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "732843AE14015916",
+    "file": "a2o_arcana_tarot_reveal_arcanaTarotCard.clip.bin",
+    "sha256": "630eb0c1df3ddd2ce5ddd0f91dc2e59ab8209cd1534897a98250ecc285d3a0d4"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "6515968D27740A90",
+    "file": "a2o_arcana_tarot_shuffleSelf_arcanaTarotCard.clip.bin",
+    "sha256": "c2d719cf061ec01cad78148e128bcfd5fb3c0a679d8ed90759ee8b33c31e67b0"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "27676C814C562F12",
+    "file": "a2o_arcana_tarot_shuffle_arcanaTarotCard.clip.bin",
+    "sha256": "d31cd65525951e7924bb42b07ffc9433e0002f0396a1307778ff4f1bf0f04885"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "1BCF0B2FD656FAF5",
+    "file": "a2o_arcana_tarot_studyBad_arcanaTarotCard.clip.bin",
+    "sha256": "db59f59a57f2f5baf67c1cf49c59bb66631cbb6d73ac7cc1cf023d533baebea7"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "531C391A14D4530E",
+    "file": "a2o_arcana_tarot_study_arcanaTarotCard.clip.bin",
+    "sha256": "0d24ecb8f9832f9fc244c7e30f69a8d0319a9b2b8ce05ebe6d131fe4151e1efe"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "716DE686CA6A655D",
+    "file": "a_arcana_tarot_backBad_y.clip.bin",
+    "sha256": "a8cc800347d2a0fb22cee56ff9470191b64d7713be826af01da499517c6105fe"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "50A626B52C667954",
+    "file": "a_arcana_tarot_back_y.clip.bin",
+    "sha256": "7e019a3a6351753f8d3febf51d7d48156a406181578640a7e54b53573b638bf6"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "23D666217339DC52",
+    "file": "a_arcana_tarot_putAwayBad_x.clip.bin",
+    "sha256": "d0646d8c0f9b0aad9f7d2be46f113f9a022e9f33bce0b68cec05392fe8771ddc"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "1B7A2A1FFBA6C494",
+    "file": "a_arcana_tarot_putAwaySelfBad_x.clip.bin",
+    "sha256": "667477588c6b23124bcda99308a3d39c1057d221c377fe1ecd0d3f4d4764d916"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "11193228CFFA463D",
+    "file": "a_arcana_tarot_putAwaySelf_x.clip.bin",
+    "sha256": "358488ee51c4fc2ef125d92701fe0a96f333d5eed664f5a2c63d2b57f80f9ce0"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "2BC3313C427650CB",
+    "file": "a_arcana_tarot_putAway_x.clip.bin",
+    "sha256": "2c7b501c0873dc08b43ff89c81f775264eaf95a4c58a19f8b296cab8c8d5581a"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "3120F42241B7784E",
+    "file": "a_arcana_tarot_revealBad_x.clip.bin",
+    "sha256": "873ca9e999143ad510edf587a14b0e3155e3180766e44b89cce9e0dc6a74f67f"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "052739D8B99E3557",
+    "file": "a_arcana_tarot_reveal_x.clip.bin",
+    "sha256": "298ebc748fcdfd6a75f47e16ac6cab253c36a1783818c7756d35f700928fb60e"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "772FE90C01351FCF",
+    "file": "a_arcana_tarot_seeBad_y.clip.bin",
+    "sha256": "7e1e739b1240003aefa06b13c0b349fb2f458f61c87471de1531f10f181322b2"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "2035ACF317F12BD6",
+    "file": "a_arcana_tarot_see_y.clip.bin",
+    "sha256": "920b8742b483bb67ccc3628eae2d99105634eb892f0ea23a9f2fa1bc4a5d76d5"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "6B9F1B466B1F6E5F",
+    "file": "a_arcana_tarot_shuffleSelf_x.clip.bin",
+    "sha256": "fa3f228dfedc62a2e8f2968bd6a0a899770f7941ab37771d449443a2ed2ae390"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "679ED09966F9EC3D",
+    "file": "a_arcana_tarot_shuffle_x.clip.bin",
+    "sha256": "a91df1beb1d3a65697ab43cf9c4619c2c26f35d6f0cb0950a840245fe6beafab"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "4B8A8023E14D3F1C",
+    "file": "a_arcana_tarot_studyBad_x.clip.bin",
+    "sha256": "545a13627963991226abb4d91acba74ee364a5d85abda0bef16cee9dd5f98f42"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "44D4E71FC033D615",
+    "file": "a_arcana_tarot_study_x.clip.bin",
+    "sha256": "e52ed06d298e0a4c0c1675b8b3d7a7ce3f5830b524e1f38ae2200d3771850c16"
+  },
+  {
+    "type": 1797309683,
+    "group": 1879048192,
+    "instance": "4D8D4872174D49DA",
+    "file": "a_arcana_tarot_watch_y.clip.bin",
+    "sha256": "12bd409d8bec267ed9f7bae4cff87dde9e9daca79e2beccf52fe7b522c6d5257"
+  },
+  {
+    "type": 47570707,
+    "group": 0,
+    "instance": "72AD14FAFFDC9D2F",
+    "file": "ArcanaTarotReading.jazz.bin",
+    "sha256": "7ad0502350625fd0422ba65b1e8bdb378c06ab14c23a877769ccd6e3130ececd"
+  }
+]

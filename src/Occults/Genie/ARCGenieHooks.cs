@@ -1,7 +1,6 @@
 namespace Arcana
 {
     using global::System;
-    using global::System.Collections;
     using global::System.Collections.Generic;
     using global::System.Reflection;
     using global::Sims3.Gameplay.Abstracts;
@@ -27,62 +26,62 @@ namespace Arcana
     using global::Sims3.SimIFace.CAS;
     using global::Sims3.UI.Controller;
 
-    public static class FightBlessing
+    internal static class SocialRules
     {
-        private const string NativeName = "DecideWinnerOfFight";
+        private static readonly FieldInfo Dictionary = typeof(SocialRuleRHS).GetField("sDictionary", BindingFlags.Static | BindingFlags.NonPublic);
+
+        internal static List<SocialRuleRHS> All()
+        {
+            List<SocialRuleRHS> all = new List<SocialRuleRHS>();
+            foreach (List<SocialRuleRHS> rules in ((Dictionary<string, List<SocialRuleRHS>>)Dictionary.GetValue(null)).Values) all.AddRange(rules);
+            return all;
+        }
+    }
+
+    // The game has one winner callback for each fight social, so the Blessing of Vitality, the Strength fortune and Enchanted Vigor share it.
+    public static class FightOdds
+    {
         private static readonly FieldInfo Callback =
             typeof(SocialRuleRHS).GetField("mProceduralEffectBeforeUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo Rules = typeof(SocialRuleRHS).GetField("sDictionary", BindingFlags.Static | BindingFlags.NonPublic);
-        private static readonly MethodInfo Native = typeof(SocialCallback).GetMethod(NativeName, BindingFlags.Static | BindingFlags.Public);
-        private static readonly MethodInfo Blessed = typeof(FightBlessing).GetMethod("DecideWinner", BindingFlags.Static | BindingFlags.Public);
+        private static readonly MethodInfo Native = typeof(SocialCallback).GetMethod("DecideWinnerOfFight", BindingFlags.Static | BindingFlags.Public);
+        private static readonly MethodInfo Adjusted = typeof(FightOdds).GetMethod("DecideWinner", BindingFlags.Static | BindingFlags.Public);
         [Persistable(false)] private static readonly List<SocialRuleRHS> Swapped = new List<SocialRuleRHS>();
 
         internal static void Install()
         {
-            Remove();
-            if (Callback == null || Rules == null || Native == null || Blessed == null)
-                throw new InvalidOperationException("Missing native fight callback API.");
-            IDictionary all = Rules.GetValue(null) as IDictionary;
-            if (all == null) return;
-            foreach (object list in all.Values)
+            foreach (SocialRuleRHS rule in SocialRules.All())
             {
-                IEnumerable rules = list as IEnumerable;
-                if (rules == null) continue;
-                foreach (object item in rules)
-                {
-                    SocialRuleRHS rule = item as SocialRuleRHS;
-                    MethodInfo current = rule == null ? null : Callback.GetValue(rule) as MethodInfo;
-                    if (current == null || current.Name != NativeName || current.DeclaringType != typeof(SocialCallback)) continue;
-                    Callback.SetValue(rule, Blessed);
-                    Swapped.Add(rule);
-                }
+                if (!Native.Equals(Callback.GetValue(rule))) continue;
+                Callback.SetValue(rule, Adjusted);
+                Swapped.Add(rule);
             }
         }
 
         internal static void Remove()
         {
             foreach (SocialRuleRHS rule in Swapped)
-                if (Callback.GetValue(rule) == (object)Blessed) Callback.SetValue(rule, Native);
+                if (Adjusted.Equals(Callback.GetValue(rule))) Callback.SetValue(rule, Native);
             Swapped.Clear();
         }
 
+        // Public because the game finds it by reflection.
         public static void DecideWinner(Sim actor, Sim target, string interaction, ActiveTopic topic, InteractionInstance i)
         {
             SocialCallback.DecideWinnerOfFight(actor, target, interaction, topic, i);
-            try { Favor(actor, target, i as SocialInteractionA); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying the Blessing of Vitality to a fight", error); }
+            SocialInteractionA fight = i as SocialInteractionA;
+            if (fight == null || actor == null || target == null) return;
+            Favor(actor, target, fight, GenieBlessings.Has(actor, Blessing.Vitality), GenieBlessings.Has(target, Blessing.Vitality), BlessingRules.FightBonus);
+            Favor(actor, target, fight, MysticFortunes.Holds(actor, FortuneCard.Strength), MysticFortunes.Holds(target, FortuneCard.Strength), MysticTuning.kStrengthFightBonus);
+            EnchantedVigor.Favor(actor, target, fight);
         }
 
-        private static void Favor(Sim actor, Sim target, SocialInteractionA fight)
+        private static void Favor(Sim actor, Sim target, SocialInteractionA fight, bool actorBlessed, bool targetBlessed, float bonus)
         {
-            if (fight == null || actor == null || target == null) return;
-            bool actorBlessed = GenieBlessings.Has(actor, Blessing.Vitality);
-            if (actorBlessed == GenieBlessings.Has(target, Blessing.Vitality)) return;
+            if (actorBlessed == targetBlessed) return;
             float chance = ActorChance(actor, target);
             if (float.IsNaN(chance) || fight.ActorWinsFight == actorBlessed) return;
             float odds = actorBlessed ? chance : 1f - chance;
-            float raised = Math.Min(odds + BlessingRules.FightBonus, BlessingRules.FightCap);
+            float raised = Math.Min(odds + bonus, BlessingRules.FightCap);
             if (raised <= odds) return;
             if (RandomUtil.RandomChance01((raised - odds) / (1f - odds))) fight.ActorWinsFight = actorBlessed;
         }
@@ -232,11 +231,11 @@ namespace Arcana
         }
     }
 
+    // Also settles the fortunes that shape relationships.
     public static class HarmonyBlessing
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly FieldInfo Callback = typeof(SocialRuleRHS).GetField("mProceduralEffectAfterUpdate", Hidden);
-        private static readonly FieldInfo Rules = typeof(SocialRuleRHS).GetField("sDictionary", BindingFlags.Static | BindingFlags.NonPublic);
         private static readonly FieldInfo Highest = typeof(LongTermRelationship).GetField("mHighestLiking", Hidden);
         private static readonly MethodInfo Haunting = typeof(LongTermRelationship).GetMethod("UpdateHauntedSimGhostRelationship", Hidden);
         private static readonly MethodInfo Blessed = typeof(HarmonyBlessing).GetMethod("Settle", BindingFlags.Static | BindingFlags.Public);
@@ -263,44 +262,33 @@ namespace Arcana
             if (installed) DrainDeferred();
         }
 
+        private static bool Shapes(Sim sim) { return GenieBlessings.Has(sim, Blessing.Harmony) || MysticFortunes.Relates(sim); }
+
         private static void Install()
         {
-            if (Callback == null || Rules == null || Highest == null || Haunting == null || Blessed == null)
-                throw new InvalidOperationException("Missing native relationship API.");
             installed = true;
-            IDictionary all = Rules.GetValue(null) as IDictionary;
-            if (all == null) return;
-            foreach (object list in all.Values)
+            foreach (SocialRuleRHS rule in SocialRules.All())
             {
-                IEnumerable rules = list as IEnumerable;
-                if (rules == null) continue;
-                foreach (object item in rules)
-                {
-                    SocialRuleRHS rule = item as SocialRuleRHS;
-                    if (rule == null || Originals.ContainsKey(rule)) continue;
-                    MethodInfo original = Callback.GetValue(rule) as MethodInfo;
-                    // Native Unicorn rolls are conditional on a non-null after-update callback.
-                    if (original == null) continue;
-                    Originals[rule] = original;
-                    Callback.SetValue(rule, Blessed);
-                }
+                if (Originals.ContainsKey(rule)) continue;
+                MethodInfo original = Callback.GetValue(rule) as MethodInfo;
+                // Native Unicorn rolls are conditional on a non-null after-update callback.
+                if (original == null) continue;
+                Originals[rule] = original;
+                Callback.SetValue(rule, Blessed);
             }
             socials = EventTracker.AddListener(EventTypeId.kSocialInteraction, OnSocial);
         }
 
         internal static void Remove()
         {
-            if (Callback != null)
+            List<SocialRuleRHS> restored = new List<SocialRuleRHS>();
+            foreach (KeyValuePair<SocialRuleRHS, MethodInfo> pair in Originals)
             {
-                List<SocialRuleRHS> restored = new List<SocialRuleRHS>();
-                foreach (KeyValuePair<SocialRuleRHS, MethodInfo> pair in Originals)
-                {
-                    if (Callback.GetValue(pair.Key) != (object)Blessed) continue;
-                    Callback.SetValue(pair.Key, pair.Value);
-                    restored.Add(pair.Key);
-                }
-                foreach (SocialRuleRHS rule in restored) Originals.Remove(rule);
+                if (Callback.GetValue(pair.Key) != (object)Blessed) continue;
+                Callback.SetValue(pair.Key, pair.Value);
+                restored.Add(pair.Key);
             }
+            foreach (SocialRuleRHS rule in restored) Originals.Remove(rule);
             Baselines.Clear();
             installed = false;
             MagicLifecycle.RemoveListener(ref socials);
@@ -310,17 +298,12 @@ namespace Arcana
         {
             SocialInteractionA social = i as SocialInteractionA;
             SocialRule effect = social == null ? null : social.TargetEffect;
-            try
-            {
-                Relationship relation = actor == null || target == null ? null : Relationship.Get(actor, target, false);
-                Baseline baseline;
-                if (relation != null && relation.LTR != null && Baselines.TryGetValue(relation.LTR, out baseline)
-                    && baseline.Interaction != null && !Object.ReferenceEquals(baseline.Interaction, i))
-                    Baselines.Remove(relation.LTR);
-                else Correct(actor, target, effect);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying the Blessing of Harmony to a relationship", error); }
+            Relationship relation = actor == null || target == null ? null : Relationship.Get(actor, target, false);
+            Baseline baseline;
+            if (relation != null && relation.LTR != null && Baselines.TryGetValue(relation.LTR, out baseline)
+                && baseline.Interaction != null && !Object.ReferenceEquals(baseline.Interaction, i))
+                Baselines.Remove(relation.LTR);
+            else Correct(actor, target, effect);
             MethodInfo original;
             if (effect == null || effect.RHS == null || !Originals.TryGetValue(effect.RHS, out original) || original == null) return;
             SocialRuleRHS.ProceduralEffectDelegate call =
@@ -330,38 +313,33 @@ namespace Arcana
 
         private static ListenerAction OnSocial(Event args)
         {
-            try
+            SocialEvent socialEvent = args as SocialEvent;
+            if (socialEvent != null && socialEvent.WasRecipient) return ListenerAction.Keep;
+            Sim actor = args.Actor as Sim;
+            Sim target = args.TargetObject as Sim;
+            if (actor == null || target == null || (!Shapes(actor) && !Shapes(target)))
+                return ListenerAction.Keep;
+            Relationship relation = Relationship.Get(actor, target, false);
+            if (relation == null || relation.LTR == null) return ListenerAction.Keep;
+            Prune();
+            Baseline baseline = new Baseline();
+            baseline.Liking = relation.LTR.Liking;
+            baseline.State = relation.LTR.CurrentLTR;
+            baseline.Stamp = SimClock.CurrentTicks;
+            SocialInteractionA social = actor.CurrentInteraction as SocialInteractionA;
+            if (social != null && social.Target == target && social.TargetEffect != null && social.TargetEffect.RHS != null
+                && Callback.GetValue(social.TargetEffect.RHS) == null)
             {
-                SocialEvent socialEvent = args as SocialEvent;
-                if (socialEvent != null && socialEvent.WasRecipient) return ListenerAction.Keep;
-                Sim actor = args.Actor as Sim;
-                Sim target = args.TargetObject as Sim;
-                if (actor == null || target == null || (!GenieBlessings.Has(actor, Blessing.Harmony) && !GenieBlessings.Has(target, Blessing.Harmony)))
-                    return ListenerAction.Keep;
-                Relationship relation = Relationship.Get(actor, target, false);
-                if (relation == null || relation.LTR == null) return ListenerAction.Keep;
-                Prune();
-                Baseline baseline = new Baseline();
-                baseline.Liking = relation.LTR.Liking;
-                baseline.State = relation.LTR.CurrentLTR;
-                baseline.Stamp = SimClock.CurrentTicks;
-                SocialInteractionA social = actor.CurrentInteraction as SocialInteractionA;
-                if (social != null && social.Target == target && social.TargetEffect != null && social.TargetEffect.RHS != null
-                    && Callback.GetValue(social.TargetEffect.RHS) == null)
-                {
-                    baseline.Actor = actor; baseline.Target = target;
-                    baseline.Interaction = social; baseline.Effect = social.TargetEffect;
-                }
-
-                Baseline previous;
-                if (baseline.Interaction != null && Baselines.TryGetValue(relation.LTR, out previous)
-                    && Object.ReferenceEquals(previous.Interaction, baseline.Interaction)) return ListenerAction.Keep;
-                Baselines[relation.LTR] = baseline;
-                if (baseline.Interaction != null)
-                    JournalBootstrap.RunLater(delegate { TryDeferred(relation.LTR, baseline); });
+                baseline.Actor = actor; baseline.Target = target;
+                baseline.Interaction = social; baseline.Effect = social.TargetEffect;
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Recording a Blessing of Harmony relationship baseline", error); }
+
+            Baseline previous;
+            if (baseline.Interaction != null && Baselines.TryGetValue(relation.LTR, out previous)
+                && Object.ReferenceEquals(previous.Interaction, baseline.Interaction)) return ListenerAction.Keep;
+            Baselines[relation.LTR] = baseline;
+            if (baseline.Interaction != null)
+                JournalBootstrap.RunLater(delegate { TryDeferred(relation.LTR, baseline); });
             return ListenerAction.Keep;
         }
 
@@ -385,9 +363,7 @@ namespace Arcana
             foreach (KeyValuePair<LongTermRelationship, Baseline> pair in new List<KeyValuePair<LongTermRelationship, Baseline>>(Baselines))
             {
                 if (pair.Value.Interaction == null) continue;
-                try { TryDeferred(pair.Key, pair.Value); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { Baselines.Remove(pair.Key); JournalBootstrap.ReportOnce("Settling a deferred Blessing of Harmony social", error); }
+                TryDeferred(pair.Key, pair.Value);
             }
         }
 
@@ -400,11 +376,15 @@ namespace Arcana
             if (ltr == null || !Baselines.TryGetValue(ltr, out baseline)) return;
             Baselines.Remove(ltr);
             if (effect == null || effect.LHS == null || effect.LHS.LTROverride != 0 || SimClock.CurrentTicks - baseline.Stamp > Stale) return;
-            if (!GenieBlessings.Has(actor, Blessing.Harmony) && !GenieBlessings.Has(target, Blessing.Harmony)) return;
+            if (!Shapes(actor) && !Shapes(target)) return;
             float change = ltr.LastChange;
             if (!BlessingRules.Attributed(baseline.Liking, change, ltr.Liking)) return;
             if (change < 0f && ltr.CurrentLTR != baseline.State) return;
-            float liking = BlessingRules.Harmonized(baseline.Liking, change);
+            float factor = GenieBlessings.Has(actor, Blessing.Harmony) || GenieBlessings.Has(target, Blessing.Harmony)
+                ? change > 0f ? BlessingRules.HarmonyGain : BlessingRules.HarmonyLoss : 1f;
+            factor *= MysticFortunes.RelationshipFactor(actor, target, effect.LHS, baseline.Liking, change) * MysticFortunes.RelationshipFactor(target, actor, effect.LHS, baseline.Liking, change);
+            if (factor == 1f) return;
+            float liking = BlessingRules.ClampLiking(baseline.Liking + change * factor);
             ltr.SetLiking(liking);
             if (liking > (float)Highest.GetValue(ltr)) Highest.SetValue(ltr, liking);
             if (liking >= 0f) ltr.RemoveInteractionBit(LongTermRelationship.InteractionBits.MakeEnemy);
@@ -879,8 +859,9 @@ namespace Arcana
         [Persistable(false)] private static AlarmHandle alarm = AlarmHandle.kInvalidHandle;
         [Persistable(false)] private static EventListener work;
         [Persistable(false)] private static int quiet;
+        [Persistable(false)] private static readonly List<Sim> touched = new List<Sim>();
 
-        // Looks at the town on the next minute instead of waiting out a quiet spell.
+        // Looks at the whole town on the next minute instead of waiting out a quiet spell.
         internal static void Wake() { quiet = 0; }
 
         internal static WishRecord Read(SimDescription sim, bool create)
@@ -902,25 +883,22 @@ namespace Arcana
 
         internal static void Prepare()
         {
-            JournalBootstrap.TryRun("Registering wish records", WishEffectRegistration.Register);
-            JournalBootstrap.TryRun("Registering wish moodlets", WishBuffs.Register);
-            JournalBootstrap.TryRun("Installing wish menus", GenieWishMenu.Prepare);
+            WishEffectRegistration.Register();
+            WishBuffs.Register();
+            GenieWishMenu.Prepare();
         }
 
         internal static void Start()
         {
-            Stop(); Prepare(); GenieBlessings.Start(); Wake(); Tick();
-            alarm = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, Tick, 1f, TimeUnit.Minutes,
+            Prepare(); GenieBlessings.Start(); Wake(); Tick();
+            alarm = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, OnMinute, 1f, TimeUnit.Minutes,
                 "Arcana wish effects", AlarmType.NeverPersisted, null);
-            try
-            {
-                work = EventTracker.AddListener(EventTypeId.kWentToWork, OnWork);
-            }
-            catch { Stop(); throw; }
+            work = EventTracker.AddListener(EventTypeId.kWentToWork, OnWork);
         }
         internal static void Stop()
         {
             MagicLifecycle.RemoveAlarm(ref alarm);
+            touched.Clear();
             GenieBlessings.Stop();
             MagicLifecycle.RemoveListener(ref work);
         }
@@ -933,23 +911,31 @@ namespace Arcana
             return ListenerAction.Keep;
         }
 
-        // Towns with no Genie, wish, or Blessing are only searched every few minutes.
+        private static void OnMinute() { JournalBootstrap.TryRun(Tick); }
+
+        // The whole town is searched every few minutes. In between, only the Sims that a Genie's magic has touched are kept up.
         internal static void Tick()
         {
-            if (quiet > 0) { quiet--; return; }
             WishAging.Tick();
-            Sim[] sims = Sims3.Gameplay.Queries.GetObjects<Sim>();
-            bool harmony = false, affected = WishRepossession.Waiting || WishLamp.HandingOver;
-            foreach (Sim sim in sims)
+            if (quiet > 0) quiet--;
+            else
             {
-                try { if (Update(sim, ref affected)) harmony = true; }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Updating wish effects", error); }
+                quiet = QuietMinutes - 1;
+                touched.Clear();
+                touched.AddRange(Sims3.Gameplay.Queries.GetObjects<Sim>());
             }
-            JournalBootstrap.TryRun("Updating wish repossession", WishRepossession.Tick);
-            JournalBootstrap.TryRun("Updating wish lamp handoffs", delegate { WishLamp.Tick(sims); });
-            JournalBootstrap.TryRun("Updating the Blessing of Harmony", delegate { HarmonyBlessing.Sync(harmony); });
-            if (!affected) quiet = QuietMinutes - 1;
+            bool harmony = false;
+            for (int i = touched.Count - 1; i >= 0; i--)
+            {
+                bool affected = false;
+                try { if (Update(touched[i], ref affected)) harmony = true; }
+                catch (ResetException) { throw; }
+                catch (Exception error) { JournalBootstrap.Report(error); }
+                if (!affected) touched.RemoveAt(i);
+            }
+            WishRepossession.Tick();
+            WishLamp.Tick();
+            HarmonyBlessing.Sync(harmony || MysticFortunes.AnyRelationships);
         }
 
         private static bool Update(Sim sim, ref bool affected)

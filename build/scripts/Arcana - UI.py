@@ -6,14 +6,14 @@ from arcana_packaging import Key, fnv64
 import math
 import re
 import xml.etree.ElementTree as ET
-from arcana_resources import file_text
-from arcana_resources import ROOT as PROJECT, TREES, icons
+from arcana_resources import FORTUNES, ROOT as PROJECT, TREES, file_text, icons
 
 ASSET_ROOT = Path(__file__).resolve().parents[2]
-OCCULT_ICONS = ASSET_ROOT / 'assets' / 'UI' / 'Icons' / 'Occult'
+ICONS = PROJECT / 'assets' / 'UI' / 'Icons'
+MOODLETS = ICONS / 'Moodlets'
 # The life states with Arcana magic and their accent colors. A hybrid uses the first one listed.
 PALETTE = (
-    ('Witch', 0xFF4D63D3),
+    ('Witch', 0xFF3F88E8),
     ('Fairy', 0xFF25D7A6),
     ('Genie', 0xFFF9AD00),
 )
@@ -29,7 +29,7 @@ def action_key(species):
 def action_resources():
     result = []
     for species in SPECIES:
-        path = OCCULT_ICONS / species / 'Menu' / (species + 'Menu.png')
+        path = ICONS / 'Menus' / (species + 'Menu.png')
         data = path.read_bytes()
         if data[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack_from('>IIBB', data, 16) != (SIZE, SIZE, 8, 6):
             raise ValueError('Action icon must be a 32px RGBA PNG: ' + species)
@@ -47,8 +47,8 @@ def action_resources():
         result.append((action_key(species), data))
     # Intentional EA FairyHiddenTrait icon overrides, verified in EP7 FullBuild_p15.
     # Keep custom keys as well, for Arcana's explicit menu/queue icons.
-    fairy_menu = OCCULT_ICONS / 'Fairy' / 'Menu' / 'FairyMenu.png'
-    fairy_large = OCCULT_ICONS / 'Fairy' / 'Lifestate' / 'FairyLifestate.png'
+    fairy_menu = ICONS / 'Menus' / 'FairyMenu.png'
+    fairy_large = ICONS / 'LifeStates' / 'FairyLifestate.png'
     for name, path in (('trait_Fairy_s', fairy_menu), ('trait_Fairy', fairy_large)):
         data = path.read_bytes()
         if not data.startswith(b'\x89PNG\r\n\x1a\n'):
@@ -60,7 +60,6 @@ def action_resources():
 # HUD and life state icons
 BAR_TRACK = 0xFF263158
 BAR_SATURATION = 0.70
-BAR_HUE = {'Witch': 250.0}
 BAR_KEEP_DISTANCE = 60.0
 BAR_TEXTURE = 0.97
 
@@ -89,17 +88,16 @@ def bar_distance(tint):
     return sum((p - q) ** 2 for p, q in zip(a, b)) ** 0.5
 
 
-def bar_tint(name, accent):
+def bar_tint(accent):
     import colorsys
-    if name not in BAR_HUE and bar_distance(accent) >= BAR_KEEP_DISTANCE:
+    if bar_distance(accent) >= BAR_KEEP_DISTANCE:
         return accent
     hue, saturation, _ = colorsys.rgb_to_hsv(*(v / 255.0 for v in _rgb(accent)))
-    hue = BAR_HUE[name] / 360.0 if name in BAR_HUE else hue
     red, green, blue = colorsys.hsv_to_rgb(hue, max(saturation, BAR_SATURATION), 1.0)
     return 0xFF000000 | (round(red * 255) << 16) | (round(green * 255) << 8) | round(blue * 255)
 
 
-BAR_TINTS = tuple((name, bar_tint(name, color)) for name, color in PALETTE)
+BAR_TINTS = tuple((name, bar_tint(color)) for name, color in PALETTE)
 
 IMAGE = 0x2F7D0004
 LIFE_ART_SIZE = 128
@@ -237,7 +235,7 @@ def unique(resources):
 def hud_resources():
     result = []
     for species in SPECIES:
-        data = (OCCULT_ICONS / species / 'HUD' / (species + 'HUD.png')).read_bytes()
+        data = (ICONS / 'HUD' / (species + 'HUD.png')).read_bytes()
         result.append((hud_key(species), meter_icon(data, HUD_ICON_SIZES[species])))
     return unique(result)
 
@@ -246,7 +244,7 @@ def status_resources():
     result = []
     for species in SPECIES:
         for kind in ('Skill', 'Power'):
-            data = (OCCULT_ICONS / species / 'Skills' / (species + kind + '.png')).read_bytes()
+            data = (ICONS / 'Skills' / (species + kind + '.png')).read_bytes()
             if data[:8] != b'\x89PNG\r\n\x1a\n':
                 raise ValueError('Status icon is not PNG: ' + species + kind)
             result.append((status_key(species + kind), data))
@@ -256,7 +254,7 @@ def status_resources():
 def life_state_resources():
     result = []
     for species in SPECIES:
-        data = (OCCULT_ICONS / species / 'Lifestate' / (species + 'Lifestate.png')).read_bytes()
+        data = (ICONS / 'LifeStates' / (species + 'Lifestate.png')).read_bytes()
         validate_life_art(data, species)
         result.append((life_art_key(species), data))
     return unique(result)
@@ -591,7 +589,7 @@ def section_corner_resources():
 
 
 GRIMOIRE_CATEGORY_NAMES = ("Spells", "Charms", "Curses", "Rituals", "Abilities", "Enchantments")
-GRIMOIRE_ICON_DIR = ASSET_ROOT / "assets" / "UI" / "Icons" / "Interface" / "Grimoire"
+GRIMOIRE_ICON_DIR = ICONS / 'Grimoire'
 
 
 def grimoire_icon_instance(category):
@@ -614,7 +612,7 @@ def grimoire_resources():
 def clown_icons():
     result = []
     for name in ('ClownObject', 'ClownNearby'):
-        data = (ASSET_ROOT / 'assets/UI/Icons/Enchantments' / (name + '.png')).read_bytes()
+        data = (MOODLETS / 'Enchantments' / (name + '.png')).read_bytes()
         if data[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack_from('>IIBB', data, 16) != (40, 40, 8, 6):
             raise ValueError('Expected a 40px RGBA Clown icon: ' + name)
         result.append((Key(0x2F7D0004, 0, fnv64('Arcana.Moodlet.' + name)), data))
@@ -623,11 +621,34 @@ def clown_icons():
     return result
 
 
+def potion_moodlet_icons():
+    # The asset name describes the item. The game looks up the existing moodlet key.
+    path = MOODLETS / 'Potions' / 'Mystic_LovePotion.png'
+    width, height, rows = read_rgba_png(path.read_bytes())
+    size = MOODLET_ICON_SIZE
+    if width != height or width < size or not any(pixel[3] for row in rows for pixel in row):
+        raise ValueError(f'{path.name} must be a visible square RGBA PNG at least {size}px wide')
+    art = resize_rgba(rows, size, size) if width != size else rows
+    data = rgba_png(size, size, lambda x, y: art[y][x])
+    return [(Key(IMAGE, 0, fnv64('Arcana.Moodlet.Irresistible')), data)]
+
+
+def fortune_moodlet_icons():
+    result = []
+    for name in FORTUNES:
+        data = (MOODLETS / 'Fortunes' / (name + '.png')).read_bytes()
+        width, height, _ = read_rgba_png(data)
+        if (width, height) != (MOODLET_ICON_SIZE, MOODLET_ICON_SIZE):
+            raise ValueError('Expected a 40px RGBA fortune icon: ' + name)
+        result.append((Key(IMAGE, 0, fnv64('Arcana.Moodlet.Fortune' + name)), data))
+    return result
+
+
 def fizzle_moodlet_icons():
     result = []
     for species in SPECIES:
         name = species + 'Fizzle'
-        _, _, rows = read_rgba_png((OCCULT_ICONS / species / 'Moodlets' / (name + '.png')).read_bytes())
+        _, _, rows = read_rgba_png((MOODLETS / 'Occults' / (name + '.png')).read_bytes())
         art = resize_rgba(rows, MOODLET_ICON_SIZE, MOODLET_ICON_SIZE)
         result.append((Key(IMAGE, 0, fnv64('Arcana.Moodlet.' + name)), rgba_png(MOODLET_ICON_SIZE, MOODLET_ICON_SIZE, lambda x, y: art[y][x])))
     return result
@@ -637,8 +658,8 @@ def enchantment_moodlet_icons():
     result = []
     for name in ('EnchantedDaywalker', 'EnchantedGhostGlamour', 'EnchantedMoonbound', 'EnchantedBane',
                  'EnchantedHomeward', 'EnchantedTidebound', 'EnchantedSecondChance', 'EnchantedHexProof', 'EnchantedVigor', 'EnchantedWard', 'EnchantedMisfortune'):
-        path = ASSET_ROOT / 'assets/UI/Icons/Enchantments' / (name + '.png')
-        if not path.is_file():
+        path = MOODLETS / 'Enchantments' / (name + '.png')
+        if name == 'EnchantedBane' and not path.is_file():  # Optional artwork.
             continue
         data = path.read_bytes()
         if data[:8] != PNG_SIGNATURE or struct.unpack_from('>IIBB', data, 16) != (40, 40, 8, 6):
@@ -647,8 +668,19 @@ def enchantment_moodlet_icons():
     return result
 
 
+JOURNAL_GLYPH_INSTANCE = fnv64("Arcana.UI.JournalGlyph")
+
+
+def journal_glyph_resources():
+    """The skill journal icon in white, because the game's own is tinted and could not take the pressed color."""
+    data = (ICONS / 'HUD' / 'JournalGlyph.png').read_bytes()
+    if read_rgba_png(data)[:2] != (36, 30):
+        raise ValueError('Expected a 36x30 RGBA journal glyph')
+    return [(JOURNAL_GLYPH_INSTANCE, data)]
+
+
 def ui_image_resources():
-    return (fairy_needs_cover_resources() + grimoire_resources() + halo_resources() + [(TILE_EDGE_INSTANCE, tile_edge_png())]
+    return (fairy_needs_cover_resources() + journal_glyph_resources() + grimoire_resources() + halo_resources() + [(TILE_EDGE_INSTANCE, tile_edge_png())]
             + portrait_mask_resources() + star_resources() + glitter_resources() + section_corner_resources())
 
 
@@ -685,17 +717,20 @@ SIM_NAME = 0x53E00006
 OCCULT_RANK = 0x53E0000C
 CLOSE = 0x53E00009
 CONTENT = 0x53E0000A
+BLIND_DATE_ROOT = 0x53E00C01
+BLIND_DATE_SLIDER = 0x53E00C02
+BLIND_DATE_AMOUNT = 0x53E00C03
+BLIND_DATE_PROMPT = 0x53E00C04
+BLIND_DATE_FIRST_CHOICE = 0x53E00C05
 CANCEL = 0x53E0000D
 FRAME_UPPER = 0x53E00020
 FRAME_LOWER_LEFT = 0x53E00022
 FRAME_FOOTER = 0x53E00024
-ENTRY_GLYPH = 0x53E0000B
 PERK_PULSE = 0x53E000ED
 FIRST_TAB = 0x53E00010
 GRIMOIRE_FIRST_TAB = 0x53E00180
 GRIMOIRE_FIRST_ICON = 0x53E00188
-GRIMOIRE_FIRST_CAPTION = 0x53E00190
-GRIMOIRE_CATEGORY_BLOCK = 8
+GRIMOIRE_ICON_ROOM = 34
 GRIMOIRE_LIST_PANEL = 0x53E000D0
 GRIMOIRE_LIST_BODY = 0x53E000D1
 GRIMOIRE_LIST_TITLE = 0x53E000D2
@@ -787,7 +822,6 @@ HUD_SPARKLES = ("639e96c213071130", "4d8b5bc6550234a2")
 RANK_GLITTER_TILES = 10
 SPARK_PARTICLES = 3 * 28
 CHECK_GLYPH = "e89ab064542f4db2"
-CANCEL_STATES = ("ea7394e86250f782", "56f4ea61adc1888a", "ea7394e86250f782", "5a0bd249bc2251d1")
 CANCEL_GLYPH = "a11c98cfe0beff5a"
 CANCEL_SIZE = 29
 MOODLET_FRAME = ("b28416cfec2c43b9", "fc90ad10698be554", "bee1ac10464f8d1a")
@@ -815,6 +849,8 @@ SCROLL_THUMB_GLOW = "04647583b327cbc3"
 HEADER_SLICE = (0.45, 0.333333343, 0.45, 0.333333343)
 THUMB_SLICE = (0.333333343, 0.5, 0.333333343, 0.5)
 DIALOG_BUTTON = ("efcc8e0b112d4903", "7e688206cd0d5395", "efcc8e0b112d4903", "3bae25dd0a39175a")
+PRESSED_BUTTON = "f2fa51ae2a3e0599"
+BUTTON_GLOW = "53c3820ce90db3ab"
 SIMOLOGY_BUTTON = ("133438cf8a8b7ca1", "61e57a7da8148ebb", "133438cf8a8b7ca1", "93de5313775182c1")
 SKILLS_JOURNAL_ICON = "7f53ab12423911b1"
 NAVY = "0xff0b246e"
@@ -933,40 +969,38 @@ def label(identifier, font="0x062eae06", color=NAVY, top=False, align=0, export=
     return node
 
 
-def button(identifier, hud=False, grimoire=False, tab=False):
-    if hud:
-        node = control("Button", "0xeeefe2c3", identifier, "0x0000200a",
-                       export=1, area="0,0,36,30", font="0x062eae00", sound=4)
-        drawing = standard_drawable(SIMOLOGY_BUTTON)
-        glyph = window(ENTRY_GLYPH, image_drawable(SKILLS_JOURNAL_ICON, fixed=True), flags="0x00002003")
-        glyph.find("prop[@name='Area']").set("value", "0,0,36,30")
-        glyph.find("prop[@name='ShadeColor']").set("value", "0xff5278ad")
-        children = prop(node, "Children", "0xeec1b00b", "object", count="2")
-        children.append(glyph)
-        children.append(window(PERK_PULSE, image_drawable(f"{HALO_INSTANCE:016x}"), flags="0x00002012"))
-    else:
-        node = control("Button", "0xeeefe2c3", identifier, "0x0000200a",
-                       font="0x062eae06", sound=2)
-        normal, disabled, highlighted, pressed = SIMOLOGY_BUTTON
-        if tab:
-            states = (normal, disabled, highlighted, normal)
-            drawing = standard_drawable(states * 2)
-        else:
-            drawing = standard_drawable(SIMOLOGY_BUTTON + (pressed, disabled, highlighted, pressed))
-    if grimoire and not hud:
-        node.find("prop[@name='ShadeColor']").set("value", "0xff9ec1e4")
+# Art is listed as normal, disabled, hover, pressed, then the same while selected.
+# Captions are listed as normal, disabled, pressed, hover, selected, selected hover, selected pressed, focused.
+def button(identifier, icon_room=0):
+    node = control("Button", "0xeeefe2c3", identifier, "0x0000200a",
+                   font="0x062eae06", sound=2)
+    hover_glow(node, "0x3aa0c5ff", 0.23, interpolation=1, ease_in=0.8)
+    normal, disabled, hover, _ = DIALOG_BUTTON
+    drawing = standard_drawable((normal, disabled, hover, PRESSED_BUTTON, PRESSED_BUTTON, disabled, PRESSED_BUTTON, PRESSED_BUTTON),
+                                glow_mask=BUTTON_GLOW, glow_scale="1.03,1.03")
+    drawing.find("prop[@name='GlowType']").set("value", "5")
+    drawing.find("prop[@name='GlowColor']").set("value", "0x000000ff")
     prop(node, "ButtonFlags", "0xeec1d002", "uint32", 0)
     prop(node, "ButtonStateFlags", "0xeec1d001", "uint32", 0)
     prop(node, "ButtonDrawable", "0xeec1b007", "object").append(drawing)
     prop(node, "Alignment", "0xeec1d004", "uint32", 1)
-    borders(node, "CaptionBorder", "0xeec1d006", (1, 1, 1, 1))
+    borders(node, "CaptionBorder", "0xeec1d006", (icon_room + 1, 1, 1, 1))
     prop(node, "CaptionOffset", "0xeec1d00a", "pointf", "0,0")
     colors = prop(node, "CaptionColors", "0xeec1d00b", "uint32", count="8")
-    for color in ((NAVY,) * 8 if tab else (NAVY, "0xff536987", NAVY, NAVY) * 2):
+    for color in (NAVY, "0xff536987", "0xffffffff", NAVY, NAVY, NAVY, "0xffffffff", NAVY):
         ET.SubElement(colors, "value").text = color
     prop(node, "CaptionHAlign", "0xeec1d00c", "uint32", 1)
     prop(node, "CaptionVAlign", "0xeec1d00d", "uint32", 1)
     return node
+
+
+def journal_button(identifier):
+    node = control("Sims3IconButton", "0x062569a8", identifier, "0x0000200a",
+                   export=1, area="0,0,36,30", font="0x062eae00", sound=4)
+    children = prop(node, "Children", "0xeec1b00b", "object", count="1")
+    children.append(window(PERK_PULSE, image_drawable(f"{HALO_INSTANCE:016x}"), flags="0x00002012"))
+    return icon_button(node, standard_drawable(SIMOLOGY_BUTTON),
+                       icon_glyph(f"{JOURNAL_GLYPH_INSTANCE:016x}", 1, ("0xff203d80", "0xff4267b6", "0xff193066", "0xffe5ffff") * 2))
 
 
 def native_button(identifier, drawing):
@@ -1085,12 +1119,34 @@ def marker(identifier):
         (normal, normal, hover, pressed, pressed, normal, hover, pressed), stretch="1"))
 
 
+# A plain Button draws only its face. EA's Sims3IconButton also draws the icon.
+def icon_button(node, frame, glyph):
+    prop(node, "ButtonFlags", "0xeec1d002", "uint32", "0x00000000")
+    prop(node, "ButtonStateFlags", "0xeec1d001", "uint32", "0x00000000")
+    drawing = ET.Element("object", cls="IconButtonMultiDrawable", clsid="0xb03c197f")
+    layers = prop(drawing, "Drawables", "0x0f3ac75f", "object", count="3")
+    layers.extend([frame, glyph])
+    ET.SubElement(layers, "value", type="object")
+    prop(node, "ButtonDrawable", "0xeec1b007", "object").append(drawing)
+    prop(node, "Alignment", "0xeec1d004", "uint32", 1)
+    borders(node, "CaptionBorder", "0xeec1d006", (1, 1, 1, 1))
+    prop(node, "CaptionOffset", "0xeec1d00a", "pointf", "1,1")
+    captions = prop(node, "CaptionColors", "0xeec1d00b", "uint32", count="8")
+    for _ in range(8):
+        ET.SubElement(captions, "value").text = "0xff000000"
+    prop(node, "CaptionHAlign", "0xeec1d00c", "uint32", 1)
+    prop(node, "CaptionVAlign", "0xeec1d00d", "uint32", 1)
+    prop(node, "CaptionWrap", "0xeec1d00e", "uint32", 0)
+    prop(node, "CaptionOverflow", "0xeec1d00f", "uint32", 3)
+    prop(node, "ButtonType", "0xeec1d003", "uint32", 1)
+    prop(node, "ButtonGroupID", "0xeec1d005", "uint32", 0)
+    return node
+
+
 def checkmark(identifier):
     node = control("Sims3IconButton", "0x062569a8", identifier, "0x0000200b",
                    area="0,0,56,56", fill="0xff7f7f7f", sound=2)
     hover_glow(node, "0xff404040", 0.25)
-    prop(node, "ButtonFlags", "0xeec1d002", "uint32", "0x00000000")
-    prop(node, "ButtonStateFlags", "0xeec1d001", "uint32", "0x00000000")
 
     frame = standard_drawable(CHECK_STATES, stretch="1")
     frame.find("prop[@name='HitMask']").set("key", image_key(CHECK_STATES[0]))
@@ -1101,33 +1157,13 @@ def checkmark(identifier):
 
     glyph = icon_glyph(CHECK_GLYPH, 0.9,
                        ("0xff002d74", "0xff7a89a2", "0xff002d74", "0xffffffff") + ("0xffffffff",) * 4)
-
-    drawing = ET.Element("object", cls="IconButtonMultiDrawable", clsid="0xb03c197f")
-    layers = prop(drawing, "Drawables", "0x0f3ac75f", "object", count="3")
-    layers.extend([frame, glyph])
-    ET.SubElement(layers, "value", type="object")
-    prop(node, "ButtonDrawable", "0xeec1b007", "object").append(drawing)
-    prop(node, "Alignment", "0xeec1d004", "uint32", 1)
-    borders(node, "CaptionBorder", "0xeec1d006", (1, 1, 1, 1))
-    prop(node, "CaptionOffset", "0xeec1d00a", "pointf", "1,1")
-    captions = prop(node, "CaptionColors", "0xeec1d00b", "uint32", count="8")
-    for _ in range(8):
-        ET.SubElement(captions, "value").text = "0xff000000"
-    prop(node, "CaptionHAlign", "0xeec1d00c", "uint32", 1)
-    prop(node, "CaptionVAlign", "0xeec1d00d", "uint32", 1)
-    prop(node, "CaptionWrap", "0xeec1d00e", "uint32", 0)
-    prop(node, "CaptionOverflow", "0xeec1d00f", "uint32", 3)
-    prop(node, "ButtonType", "0xeec1d003", "uint32", 1)
-    prop(node, "ButtonGroupID", "0xeec1d005", "uint32", 0)
-    return node
+    return icon_button(node, frame, glyph)
 
 
 def cancel_button(identifier):
     node = control("Sims3IconButton", "0x062569a8", identifier, "0x0000200b",
                    area=f"0,0,{CANCEL_SIZE},{CANCEL_SIZE}", fill="0xff7f7f7f", sound=2)
     hover_glow(node, "0x3accedff", 0.23, interpolation=1, ease_in=0.8)
-    prop(node, "ButtonFlags", "0xeec1d002", "uint32", "0x00000000")
-    prop(node, "ButtonStateFlags", "0xeec1d001", "uint32", "0x00000000")
 
     frame = standard_drawable(CHECK_STATES, stretch="1", glow_mask=CHECK_GLOW, glow_scale="1.15,1.15")
     frame.find("prop[@name='HitMask']").set("key", image_key(CHECK_STATES[0]))
@@ -1135,25 +1171,7 @@ def cancel_button(identifier):
 
     glyph = icon_glyph(CANCEL_GLYPH, 0.85,
                        ("0xff002d74", "0xff7a89a2", "0xff002d74", "0xffffffff") + ("0xffffffff",) * 4)
-
-    drawing = ET.Element("object", cls="IconButtonMultiDrawable", clsid="0xb03c197f")
-    layers = prop(drawing, "Drawables", "0x0f3ac75f", "object", count="3")
-    layers.extend([frame, glyph])
-    ET.SubElement(layers, "value", type="object")
-    prop(node, "ButtonDrawable", "0xeec1b007", "object").append(drawing)
-    prop(node, "Alignment", "0xeec1d004", "uint32", 1)
-    borders(node, "CaptionBorder", "0xeec1d006", (1, 1, 1, 1))
-    prop(node, "CaptionOffset", "0xeec1d00a", "pointf", "1,1")
-    captions = prop(node, "CaptionColors", "0xeec1d00b", "uint32", count="8")
-    for _ in range(8):
-        ET.SubElement(captions, "value").text = "0xff000000"
-    prop(node, "CaptionHAlign", "0xeec1d00c", "uint32", 1)
-    prop(node, "CaptionVAlign", "0xeec1d00d", "uint32", 1)
-    prop(node, "CaptionWrap", "0xeec1d00e", "uint32", 0)
-    prop(node, "CaptionOverflow", "0xeec1d00f", "uint32", 3)
-    prop(node, "ButtonType", "0xeec1d003", "uint32", 1)
-    prop(node, "ButtonGroupID", "0xeec1d005", "uint32", 0)
-    return node
+    return icon_button(node, frame, glyph)
 
 
 def frame_piece(identifier, two_faces=False):
@@ -1376,13 +1394,11 @@ def grimoire_controls():
     controls += section_frame(GRIMOIRE_TABLE_FRAME)
     controls.append(window(GRIMOIRE_LIST_PANEL))
     for i, category in enumerate(GRIMOIRE_CATEGORY_NAMES):
-        controls.append(label(GRIMOIRE_FIRST_CAPTION + i, font="0x062eae06",
-                              color=NAVY, align=1, flags="0x00002003"))
         art = f"{grimoire_icon_instance(category):016x}"
         controls.append(window(GRIMOIRE_FIRST_ICON + i,
                                image_drawable(art, fixed=False), flags="0x00002003"))
     for i in range(len(GRIMOIRE_CATEGORY_NAMES)):
-        controls.append(button(GRIMOIRE_FIRST_TAB + i, grimoire=True))
+        controls.append(button(GRIMOIRE_FIRST_TAB + i, icon_room=GRIMOIRE_ICON_ROOM))
     controls += [
         list_outline(GRIMOIRE_DESC_PANEL, flags="0x00002003"),
         list_body(GRIMOIRE_DESC_BODY),
@@ -1475,7 +1491,7 @@ def dialog():
         *back,
         surround_panel(CONTENT, flags="0x00002003"),
         # Children are drawn first in front: the page panels cover the foot of the tabs, the dialog's own face lies behind them.
-        *(button(FIRST_TAB + i, tab=True) for i in range(TABS)),
+        *(button(FIRST_TAB + i) for i in range(TABS)),
         frame_piece(FRAME_UPPER),
         frame_piece(FRAME_LOWER_LEFT),
         frame_piece(FRAME_FOOTER, two_faces=True),
@@ -1611,6 +1627,46 @@ def fairy_needs_cover():
     return path.read_bytes()
 
 
+SLIDER_TRACK, SLIDER_THUMB = "68e2e0df69f68169", "fcb9881f99e3fc9e"
+
+
+def slider(identifier, area):
+    """The horizontal slider of the game's own enrollment window."""
+    node = control("Slider", "0x2f00bdb3", identifier, "0x0000200b", area=area)
+    node.remove(node.find("prop[@name='FillColor']"))
+    drawing = ET.SubElement(prop(node, "SliderDrawable", "0xeec1b007", "object"),
+                            "object", cls="SliderMultiDrawable", clsid="0xb03c197f")
+    parts = prop(drawing, "Drawables", "0x0f3ac75f", "object", count="3")
+    ET.SubElement(parts, "value", type="object")
+    thumb = standard_drawable((SLIDER_THUMB,))
+    thumb.find("prop[@name='HitMask']").set("key", image_key(SLIDER_THUMB))
+    parts.extend((thumb, standard_drawable((SLIDER_TRACK,))))
+    prop(node, "Orientation", "0xeec1e004", "uint32", 1)
+    prop(node, "Value", "0xeec1e001", "int32", 0)
+    prop(node, "MinValue", "0xeec1e002", "int32", 0)
+    prop(node, "MaxValue", "0xeec1e003", "int32", 100)
+    return node
+
+
+def blind_date_fee():
+    root = window(BLIND_DATE_ROOT, flags="0x00002003")
+    root.set("id", hex_id(1))
+    root.find("prop[@name='Area']").set("value", "0,0,433,216")
+    question = label(BLIND_DATE_PROMPT, font="0x062eae07", align=1, area="16,10,417,94", multiline=True)
+    question.find("prop[@name='WordWrap']").set("value", "4")
+    children = [
+        question,
+        label(BLIND_DATE_AMOUNT, font="0x062eae07", align=1, area="16,138,417,162"),
+        slider(BLIND_DATE_SLIDER, "46,170,387,195"),
+    ]
+    for i in range(3):
+        choice = button(BLIND_DATE_FIRST_CHOICE + i)
+        choice.find("prop[@name='Area']").set("value", f"{51 + 113 * i},100,{156 + 113 * i},126")
+        children.append(choice)
+    prop(root, "Children", "0xeec1b00b", "object", count=str(len(children))).extend(children)
+    return root
+
+
 def layouts():
     return [(_layout_name("FairyNeedsCover"), fairy_needs_cover()),(_layout_name("ChoiceShortNameCell"), encode(choice_short_name_cell())),
             (_layout_name("ChoiceMetadataCell"), encode(choice_metadata_cell())),
@@ -1621,6 +1677,7 @@ def layouts():
             (_layout_name("ChoiceDetailRun"), encode(choice_detail_run())),
             (_layout_name("ChoiceListBackground"), encode(choice_list_background())),
             (_layout_name("ChoiceSortHeader"), encode(choice_sort_header())),
-            (DIALOG, encode(dialog())), (HUD_BUTTON, encode(button(ENTRY, hud=True))),
+            (DIALOG, encode(dialog())), (HUD_BUTTON, encode(journal_button(ENTRY))),
             (PURCHASE_FLIGHT, encode(purchase_flight())),
+            (_layout_name("BlindDateFee"), encode(blind_date_fee())),
             (PERK_TOOLTIP, encode(perk_tooltip()))]

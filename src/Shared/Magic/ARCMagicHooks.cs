@@ -14,11 +14,8 @@ namespace Arcana
     using global::Sims3.Gameplay.Interactions;
     using global::Sims3.Gameplay.Objects.Alchemy;
     using global::Sims3.Gameplay.Skills;
-    using global::Sims3.Gameplay.Socializing;
     using global::Sims3.Gameplay.Utilities;
     using global::Sims3.SimIFace;
-    using global::Sims3.SimIFace.CAS;
-    using global::Sims3.UI.Hud;
 
     internal static class MagicLifecycle
     {
@@ -56,29 +53,13 @@ namespace Arcana
             FairyMoodlets.Register();
             SpellKnowledgeGates.Prepare();
             NativeSpellCosts.Start();
-
-            RemoveListener(ref instantiated);
-            RemoveListener(ref householdSelected);
-            RemoveListener(ref practiced);
-            RemoveListener(ref practicedForTips);
-            RemoveListener(ref bought);
-            RemoveListener(ref pickedUp);
-            RemoveListener(ref becameOccult);
-            RemoveListener(ref addedOccult);
-            GrimoireSupply.Clear();
-            RemoveEnchantmentListeners();
-            RemoveAlarm(ref upkeep);
-            EnchantmentRuntime.Clear();
-            StopRegistration();
-            FairyMenu.ClearRegistration();
             registrationActive = true;
             World.OnObjectPlacedInLotEventHandler += OnPlaced;
             instantiated = EventTracker.AddListener(EventTypeId.kSimInstantiated, OnInstantiated);
             householdSelected = EventTracker.AddListener(EventTypeId.kHouseholdSelected, OnHouseholdSelected);
-            InWorldState.InWorldSubStateChanging -= OnSubStateChanging;
             InWorldState.InWorldSubStateChanging += OnSubStateChanging;
             if (!GameStates.IsCasState && !GameStates.IsEditTownState)
-                JournalBootstrap.TryRun("Starting Grimoires", delegate { GrimoireSupply.ReconcileStartingBooks(GrimoireSupply.StartingHousehold()); });
+                GrimoireSupply.ReconcileStartingBooks(GrimoireSupply.StartingHousehold());
             practiced = EventTracker.AddListener(EventTypeId.kPracticedSpellcasting, OnPractice);
             practicedForTips = EventTracker.AddListener(EventTypeId.kPracticedSpellcastingForTips, OnPractice);
             bought = EventTracker.AddListener(EventTypeId.kBoughtObject, OnBought);
@@ -96,6 +77,13 @@ namespace Arcana
             SpellKnowledgeGates.InstallFor(Sims3.Gameplay.Core.Terrain.Singleton);
             GenieRain.Restore();
             Sim[] loadedSims = Sims3.Gameplay.Queries.GetObjects<Sim>();
+            LovePotion.Forget();
+            MysticFortunes.Clear();
+            foreach (Sim sim in loadedSims)
+            {
+                LovePotion.Adopt(sim);
+                MysticFortunes.Adopt(sim);
+            }
             EnchantmentRuntime.AdoptAll(loadedSims);
             EnchantmentRuntime.RefreshAll(loadedSims);
             enchantedInventory = EventTracker.AddListener(EventTypeId.kInventoryObjectAdded, EnchantmentRuntime.OnInventoryAdded);
@@ -103,6 +91,7 @@ namespace Arcana
             EnchantmentEffects.RestoreMoodlets(loadedSims);
             MagicRecovery.RefreshAll(loadedSims);
             FairyNeeds.RefreshAll(loadedSims);
+            foreach (Sim sim in loadedSims) MotiveDecay.Sync(sim);
             upkeep = AlarmManager.Global.AddAlarmRepeating(5f, TimeUnit.Minutes, RunUpkeep, 5f, TimeUnit.Minutes,
                 "Arcana magic upkeep", AlarmType.NeverPersisted, null);
         }
@@ -122,6 +111,8 @@ namespace Arcana
             RemoveEnchantmentListeners();
             RemoveAlarm(ref upkeep);
             EnchantmentRuntime.Clear();
+            LovePotion.Forget();
+            MysticFortunes.Clear();
             StopRegistration();
             FairyMenu.ClearRegistration();
             MagicRecovery.RestoreAll();
@@ -153,35 +144,25 @@ namespace Arcana
 
         private static void RunUpkeep()
         {
-            try
-            {
-                Sim[] sims = Sims3.Gameplay.Queries.GetObjects<Sim>();
-                Dictionary<Sim, bool> refreshedNeeds = new Dictionary<Sim, bool>();
-                JournalBootstrap.TryRun("Witch recovery", delegate { MagicRecovery.RefreshAll(sims); });
-                JournalBootstrap.TryRun("Genie power", delegate { GeniePower.RegenerateAll(5f, sims); });
-                JournalBootstrap.TryRun("Fairy power", delegate { FairyPower.RegenerateAll(5f, sims, refreshedNeeds); });
-                JournalBootstrap.TryRun("Fairy needs", delegate { FairyNeeds.RefreshAll(sims, refreshedNeeds); });
-                JournalBootstrap.TryRun("Elfshot illness", delegate { ElfshotIllness.Upkeep(sims, 5f); });
-                JournalBootstrap.TryRun("Magic Hands", delegate { MagicCasters.UpdateAllHands(sims); });
-                JournalBootstrap.TryRun("Fairy menus", delegate { FairyMenu.Reconcile(sims); });
-                JournalBootstrap.TryRun("Object registration", RetryRegistration);
-                JournalBootstrap.TryRun("Enchantments", delegate { EnchantmentRuntime.Tick(sims); });
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.Report("Arcana magic upkeep", error);
-            }
+            Sim[] sims = Sims3.Gameplay.Queries.GetObjects<Sim>();
+            Dictionary<Sim, bool> refreshedNeeds = new Dictionary<Sim, bool>();
+            JournalBootstrap.TryRun(MysticFortunes.Tick);
+            JournalBootstrap.TryRun(delegate { MagicRecovery.RefreshAll(sims); });
+            JournalBootstrap.TryRun(delegate { GeniePower.RegenerateAll(5f, sims); });
+            JournalBootstrap.TryRun(delegate { FairyPower.RegenerateAll(5f, sims, refreshedNeeds); });
+            JournalBootstrap.TryRun(delegate { FairyNeeds.RefreshAll(sims, refreshedNeeds); });
+            JournalBootstrap.TryRun(delegate { ElfshotIllness.Upkeep(sims, 5f); });
+            JournalBootstrap.TryRun(delegate { MagicCasters.UpdateAllHands(sims); });
+            JournalBootstrap.TryRun(delegate { FairyMenu.Reconcile(sims); });
+            JournalBootstrap.TryRun(RetryRegistration);
+            JournalBootstrap.TryRun(delegate { EnchantmentRuntime.Tick(sims); });
         }
 
         private static void OnSubStateChanging(InWorldState.SubState previous, InWorldState.SubState next)
         {
             if (next != InWorldState.SubState.LiveMode) return;
 
-            JournalBootstrap.TryRun("Starting Grimoires at live entry", delegate
+            JournalBootstrap.TryRun(delegate
             {
                 Household household = GrimoireSupply.StartingHousehold();
                 GrimoireSupply.ReconcileStartingBooks(household);
@@ -194,9 +175,9 @@ namespace Arcana
         {
             HouseholdUpdateEvent selected = args as HouseholdUpdateEvent;
             if (selected != null)
-                JournalBootstrap.TryRun("Selected household Grimoires", delegate { GrimoireSupply.ReconcileStartingBooks(selected.Household); });
+                GrimoireSupply.ReconcileStartingBooks(selected.Household);
 
-            JournalBootstrap.TryRun("Selected household meter", JournalBootstrap.RefreshMeter);
+            JournalBootstrap.RefreshMeter();
             return ListenerAction.Keep;
         }
 
@@ -209,13 +190,16 @@ namespace Arcana
                 JournalBootstrap.RunLater(delegate
                 {
                     if (sim.HasBeenDestroyed) return;
-                    JournalBootstrap.TryRun("Instantiated Sim registration", delegate { SpellKnowledgeGates.InstallFor(sim); });
-                    JournalBootstrap.TryRun("Instantiated Sim needs", delegate { FairyNeeds.Refresh(sim); FairyAging.ApplyTravel(sim); });
-
+                    SpellKnowledgeGates.InstallFor(sim);
+                    FairyNeeds.Refresh(sim);
+                    FairyAging.ApplyTravel(sim);
+                    LovePotion.Adopt(sim);
+                    MysticFortunes.Adopt(sim);
                     EnchantmentRuntime.Adopt(sim);
                     EnchantmentRuntime.AdoptPresentation(sim);
                     EnchantmentEffects.ReconcileSavedMoodlets(sim, SharedPower.Partner(sim) != null);
                     EnchantmentEffects.ReconcileStudy(sim);
+                    MotiveDecay.Sync(sim);
                 });
             }
             return ListenerAction.Keep;
@@ -248,7 +232,7 @@ namespace Arcana
             {
                 if (Household.ActiveHousehold != null && sim.Household == Household.ActiveHousehold
                     && !GameStates.IsCasState && !GameStates.IsEditTownState)
-                    JournalBootstrap.TryRun("Occult initialization Grimoire", delegate { GrimoireSupply.GrantForCas(sim, Household.ActiveHousehold); });
+                    GrimoireSupply.GrantForCas(sim, Household.ActiveHousehold);
                 JournalBootstrap.RunLater(delegate { FairyMenu.Install(sim); FairyNeeds.Refresh(sim); });
             }
             return result;
@@ -280,7 +264,7 @@ namespace Arcana
         // New books reach Sims from shops, rewards and careers without being placed or bought.
         private static ListenerAction OnPickedUp(Event args)
         {
-            JournalBootstrap.TryRun("Restricting alchemy", delegate { AlchemyAccess.Install(args.TargetObject as Sims3.Gameplay.Abstracts.GameObject); });
+            AlchemyAccess.Install(args.TargetObject as Sims3.Gameplay.Abstracts.GameObject);
             return ListenerAction.Keep;
         }
 
@@ -321,8 +305,14 @@ namespace Arcana
 
         private static void InstallInteractions(Sims3.Gameplay.Abstracts.GameObject target)
         {
-            if (target is AlchemyStation) SpellStudyStations.Install((AlchemyStation)target);
-            SpellKnowledgeGates.InstallFor(target);
+            // Covers every object in the town, so one bad custom object must not stop the rest.
+            try
+            {
+                if (target is AlchemyStation) SpellStudyStations.Install((AlchemyStation)target);
+                SpellKnowledgeGates.InstallFor(target);
+            }
+            catch (ResetException) { throw; }
+            catch (Exception error) { JournalBootstrap.Report(error); }
         }
 
         private static void InstallPlaced(Sims3.Gameplay.Abstracts.GameObject target, Dictionary<ulong, bool> installed)
@@ -335,21 +325,16 @@ namespace Arcana
 
         private static bool RegisterObject(ulong id, WeakReference hint, Dictionary<ulong, bool> installed)
         {
-            try
-            {
-                Sims3.Gameplay.Abstracts.GameObject target = global::Sims3.Gameplay.GlobalFunctions.ConvertGuidToObject<Sims3.Gameplay.Abstracts.GameObject>(new ObjectGuid(id));
-                if (target == null && hint != null) target = hint.Target as Sims3.Gameplay.Abstracts.GameObject;
-                if (target == null || target.HasBeenDestroyed || target.ObjectId.Value != id) return false;
-                InstallPlaced(target, installed);
+            Sims3.Gameplay.Abstracts.GameObject target = global::Sims3.Gameplay.GlobalFunctions.ConvertGuidToObject<Sims3.Gameplay.Abstracts.GameObject>(new ObjectGuid(id));
+            if (target == null && hint != null) target = hint.Target as Sims3.Gameplay.Abstracts.GameObject;
+            if (target == null || target.HasBeenDestroyed || target.ObjectId.Value != id) return false;
+            InstallPlaced(target, installed);
 
-                Sims3.Gameplay.Core.Lot lot = target as Sims3.Gameplay.Core.Lot;
-                if (lot != null)
-                    foreach (Sims3.Gameplay.Abstracts.GameObject member in lot.GetObjects<Sims3.Gameplay.Abstracts.GameObject>())
-                        InstallPlaced(member, installed);
-                return true;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Registering placed magical interactions", error); return false; }
+            Sims3.Gameplay.Core.Lot lot = target as Sims3.Gameplay.Core.Lot;
+            if (lot != null)
+                foreach (Sims3.Gameplay.Abstracts.GameObject member in lot.GetObjects<Sims3.Gameplay.Abstracts.GameObject>())
+                    InstallPlaced(member, installed);
+            return true;
         }
 
         private static ListenerAction OnPractice(Event args)
@@ -397,24 +382,10 @@ namespace Arcana
             ulong id = (ulong)FizzleBuff;
             if (!BuffManager.BuffDictionary.ContainsKey(id))
             {
-                Buff.BuffData data = new Buff.BuffData();
-                data.mBuffGuid = FizzleBuff;
-                data.mBuffName = FizzleName;
-                data.mDescription = FizzleMoodlet.DescriptionKey(CasterKind.Witch);
+                Buff.BuffData data = OccultMoodlets.Data(FizzleBuff, FizzleName, FizzleMoodlet.DescriptionKey(CasterKind.Witch),
+                    FizzleMood, FizzleMinutes / 60f, false);
                 data.mThumbString = FizzleMoodlet.IconName(CasterKind.Witch);
                 data.mThumbKey = ResourceKey.CreatePNGKey(data.mThumbString, 0u);
-                data.mEffectValue = FizzleMood;
-                data.mHelpText = "";
-                data.mAxisEffected = MoodAxis.Uncomfortable;
-                data.mPolarityOverride = Polarity.Negative;
-                data.mAvailabilityFlags = CASAGSAvailabilityFlags.HumanAgeMask;
-                data.mIncreasedEffectivenessList = new List<SocialManager.SocialEffectiveness>();
-                data.mReducedEffectivenessList = new List<SocialManager.SocialEffectiveness>();
-                data.mDisallowedOccults = new List<OccultTypes>();
-                data.mNeededTraitList = new List<TraitNames>();
-                data.mFacialIdles = new string[0];
-                data.mVersion = 1.0;
-                data.mTimeoutSimMinutes = FizzleMinutes;
                 data.mBuffCategory = BuffCategory.Physical;
                 data.mProductVersion = ProductVersion.EP7;
                 OccultMoodlets.Add(FizzleBuff, new FizzleMoodlet(data), FizzleName);
@@ -581,6 +552,65 @@ namespace Arcana
 
     internal static class MotiveDecay
     {
+        private const string NamePrefix = "Gameplay/Excel/buffs/BuffList:";
+        // Vigor has no end of its own. Its share is renewed while the charm is carried and runs out if Arcana is removed.
+        private const float VigorMinutes = 1440f;
+        // The game multiplies need decay by up to three of these moodlets.
+        private static readonly BuffNames[] Slots = { BuffNames.CommodityDecayModifier2, BuffNames.CommodityDecayModifier1, BuffNames.CommodityDecayModifier };
+        private static readonly CommodityKind[] Needs =
+        {
+            CommodityKind.Hunger, CommodityKind.VampireThirst, CommodityKind.Bladder, CommodityKind.Energy,
+            CommodityKind.Fun, CommodityKind.Social, CommodityKind.Hygiene, CommodityKind.Fatigue
+        };
+
+        // One moodlet carries every Arcana effect on a Sim's needs. It is worked out from the effects that are active now,
+        // so they can start and end in any order. Moodlets of the game's own are left alone.
+        internal static void Sync(Sim sim)
+        {
+            BuffManager buffs = sim.BuffManager;
+            if (buffs == null) return;
+            float blessed = GenieBlessings.MinutesLeft(sim, Blessing.Vitality), fated = MysticFortunes.NeedMinutes(sim);
+            bool vigor = EnchantmentEffects.HasVigor(sim);
+            float minutes = vigor ? VigorMinutes : Math.Max(blessed, fated);
+            bool kept = false;
+            foreach (BuffNames slot in Slots)
+            {
+                BuffCommodityDecayModifier.BuffInstanceCommodityDecayModifier own = buffs.GetElement(slot) as BuffCommodityDecayModifier.BuffInstanceCommodityDecayModifier;
+                if (own == null || own.mBuffName == null || !own.mBuffName.StartsWith(NamePrefix + "Arcana.", StringComparison.Ordinal)) continue;
+                kept = minutes > 0f && own.mBuffName == NamePrefix + "Arcana.SlowNeeds.Name";
+                if (kept)
+                    foreach (CommodityKind need in Needs)
+                        if (Math.Abs(own.GetCommodityMultiplier(need) - Factor(sim, need, blessed > 0f, vigor)) > 0.001f) { kept = false; break; }
+                if (!kept) buffs.RemoveElement(slot);
+                else own.TimeoutCount = minutes;
+                break;
+            }
+            if (kept || minutes <= 0f) return;
+            foreach (BuffNames slot in Slots)
+            {
+                if (buffs.HasElement(slot)) continue;
+                if (!buffs.AddElementIgnoreDelay(slot, 0, minutes, Origin.None)) return;
+                BuffCommodityDecayModifier.BuffInstanceCommodityDecayModifier own = buffs.GetElement(slot) as BuffCommodityDecayModifier.BuffInstanceCommodityDecayModifier;
+                if (own == null) return;
+                own.SetCustomBuffInstanceName("Arcana.SlowNeeds.Name");
+                own.SetCustomBuffInstanceDescription("Arcana.SlowNeeds.Description");
+                own.SetThumbnail("Arcana.Moodlet." + "EnchantedVigor", 0u, null);
+                foreach (CommodityKind need in Needs) own.AddCommodityMultiplier(need, Factor(sim, need, blessed > 0f, vigor));
+                buffs.OnBuffsChanged();
+                return;
+            }
+        }
+
+        // Fatigue decays toward rested, so there a higher factor is a faster recovery.
+        private static float Factor(Sim sim, CommodityKind need, bool blessed, bool vigor)
+        {
+            float factor = MysticFortunes.NeedFactor(sim, need);
+            if (need == CommodityKind.Fatigue) return blessed ? factor * BlessingRules.FatigueRecovery : factor;
+            if (blessed && need != CommodityKind.VampireThirst) factor *= BlessingRules.NeedDecay;
+            if (vigor && need == CommodityKind.Energy) factor *= EnchantmentTuning.VigorFatigueFactor;
+            return factor;
+        }
+
         private static readonly FieldInfo DecayCurve = typeof(MotiveTuning).GetField("mMotiveDecayCurve", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo BuffTriggers = typeof(MotiveTuning).GetField("mBuffTriggers", BindingFlags.Instance | BindingFlags.NonPublic);
 

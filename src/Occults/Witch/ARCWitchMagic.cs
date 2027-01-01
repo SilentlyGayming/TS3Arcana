@@ -159,6 +159,7 @@ namespace Arcana
             List<TooltipModifier> lines = new List<TooltipModifier>();
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Journal.Overview.Accuracy.Rank"), (regeneration.Rank - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Journal.Overview.Regeneration.Enchantments"), rules.EnchantRegeneration * 100f);
+            CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Mystic.Fortune.Magician.Name"), (regeneration.Fortune - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Witch.Perk.RestForTheWicked.Name"), (regeneration.Rest - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Witch.Perk.TheWitchingHour.Name"), (regeneration.Hour - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Witch.Perk.ThePowerOfThree.Name"), (regeneration.Coven - 1f) * 100f);

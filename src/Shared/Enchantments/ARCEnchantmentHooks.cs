@@ -77,17 +77,14 @@ namespace Arcana
 
         internal static void Start()
         {
-            Stop();
             cooked = EventTracker.AddListener(EventTypeId.kCookedMeal, SteadyHands.OnCooked);
             fullMoon = EventTracker.AddListener(EventTypeId.kFullMoonTransformation, MoonboundWatch.OnFullMoon);
-            JournalBootstrap.TryRun("Binding Enchanted Vigor fights", VigorFight.Install);
         }
 
         internal static void Stop()
         {
             MagicLifecycle.RemoveListener(ref cooked);
             MagicLifecycle.RemoveListener(ref fullMoon);
-            JournalBootstrap.TryRun("Releasing Enchanted Vigor fights", VigorFight.Restore);
             HexWard.Clear();
             SteadyHands.Clear();
             MoonboundWatch.Clear();
@@ -97,10 +94,10 @@ namespace Arcana
         // Called from the enchantment pulse after carried and placed effects were collected.
         internal static void Pulse(Dictionary<ulong, Sim> carriers)
         {
-            JournalBootstrap.TryRun("Playing with Fire", FireCharm.Pulse);
-            JournalBootstrap.TryRun("Daywalker", DaywalkerSun.Pulse);
-            JournalBootstrap.TryRun("Picture of Health", delegate { HealthWard.Pulse(carriers); });
-            JournalBootstrap.TryRun("Moonbound", delegate { MoonboundWatch.Pulse(carriers); });
+            FireCharm.Pulse();
+            DaywalkerSun.Pulse();
+            HealthWard.Pulse(carriers);
+            MoonboundWatch.Pulse(carriers);
         }
 
         internal static void Install(Sim sim)
@@ -279,82 +276,32 @@ namespace Arcana
 
         internal static ListenerAction OnCooked(Event args)
         {
-            try
-            {
-                Sim cook = args.Actor as Sim;
-                PreparedFood dish = args.TargetObject as PreparedFood;
-                if (cook == null || dish == null || dish.HasBeenDestroyed || !EnchantmentRuntime.HasContext) return ListenerAction.Keep;
-                ulong id = dish.ObjectId.Value;
-                if (handled.ContainsKey(id)) return ListenerAction.Keep;
-                handled[id] = true;
-                if (handled.Count > 256) handled.Clear();
-                if (EnchantmentRuntime.Carried(cook, EnchantmentTuning.SteadyHands) == null) return ListenerAction.Keep;
-                CookingProcess process = dish.CookingProcess;
-                if (process == null || process.Quality >= Quality.Perfect || process.Quality < Quality.Neutral) return ListenerAction.Keep;
-                if (RandomUtil.RandomChance(EnchantmentTuning.SteadyHandsChance)) process.Quality = process.Quality + 1;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Steady Hands", error); }
+            Sim cook = args.Actor as Sim;
+            PreparedFood dish = args.TargetObject as PreparedFood;
+            if (cook == null || dish == null || dish.HasBeenDestroyed || !EnchantmentRuntime.HasContext) return ListenerAction.Keep;
+            ulong id = dish.ObjectId.Value;
+            if (handled.ContainsKey(id)) return ListenerAction.Keep;
+            handled[id] = true;
+            if (handled.Count > 256) handled.Clear();
+            if (EnchantmentRuntime.Carried(cook, EnchantmentTuning.SteadyHands) == null) return ListenerAction.Keep;
+            CookingProcess process = dish.CookingProcess;
+            if (process == null || process.Quality >= Quality.Perfect || process.Quality < Quality.Neutral) return ListenerAction.Keep;
+            if (RandomUtil.RandomChance(EnchantmentTuning.SteadyHandsChance)) process.Quality = process.Quality + 1;
             return ListenerAction.Keep;
         }
 
         internal static void Clear() { handled.Clear(); }
     }
 
-    // Wraps the native fight decision for the three human fight socials and restores it on stop.
-    public static class VigorFight
+    internal static class EnchantedVigor
     {
-        private static readonly FieldInfo RulesField = typeof(SocialRuleRHS).GetField("sDictionary", BindingFlags.Static | BindingFlags.NonPublic);
-        private static readonly FieldInfo BeforeField = typeof(SocialRuleRHS).GetField("mProceduralEffectBeforeUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly MethodInfo Native = typeof(SocialCallback).GetMethod("DecideWinnerOfFight", BindingFlags.Static | BindingFlags.Public);
-        private static readonly MethodInfo Wrapper = typeof(VigorFight).GetMethod("DecideWinnerOfFight", BindingFlags.Static | BindingFlags.Public);
-        private static readonly string[] Socials = { "Fight!", "Fight Beat Up For Info", "Force Fight!" };
-        private static readonly List<SocialRuleRHS> swapped = new List<SocialRuleRHS>();
-        private static SocialRuleRHS.ProceduralEffectDelegate original;
-
-        internal static void Install()
+        internal static void Favor(Sim actor, Sim target, SocialInteractionA fight)
         {
-            Restore();
-            if (RulesField == null || BeforeField == null || Native == null || Wrapper == null) return;
-            original = (SocialRuleRHS.ProceduralEffectDelegate)Delegate.CreateDelegate(typeof(SocialRuleRHS.ProceduralEffectDelegate), Native);
-            foreach (string social in Socials)
-            {
-                List<SocialRuleRHS> rules = SocialRuleRHS.Get(social);
-                if (rules == null) continue;
-                foreach (SocialRuleRHS rule in rules)
-                {
-                    if (rule == null || !object.Equals(BeforeField.GetValue(rule), Native)) continue;
-                    BeforeField.SetValue(rule, Wrapper);
-                    swapped.Add(rule);
-                }
-            }
-        }
-
-        internal static void Restore()
-        {
-            foreach (SocialRuleRHS rule in swapped)
-                if (rule != null && object.Equals(BeforeField.GetValue(rule), Wrapper)) BeforeField.SetValue(rule, Native);
-            swapped.Clear();
-        }
-
-        public static void DecideWinnerOfFight(Sim actor, Sim target, string interaction, ActiveTopic topic, InteractionInstance i)
-        {
-            if (original != null) original(actor, target, interaction, topic, i);
-            else SocialCallback.DecideWinnerOfFight(actor, target, interaction, topic, i);
-            SocialInteractionA social = i as SocialInteractionA;
-            if (social == null || actor == null || target == null) return;
-            try
-            {
-                if (actor.SimDescription.IsBonehilda || target.SimDescription.IsBonehilda) return;
-                bool actorCharm = EnchantmentRuntime.HasContext && EnchantmentRuntime.Carried(actor, EnchantmentTuning.Vigor) != null;
-                bool targetCharm = EnchantmentRuntime.HasContext && EnchantmentRuntime.Carried(target, EnchantmentTuning.Vigor) != null;
-                if (actorCharm == targetCharm) return;
-                bool before = social.ActorWinsFight;
-                if (actorCharm && !before && RandomUtil.RandomChance(EnchantmentTuning.VigorFightChance)) social.ActorWinsFight = true;
-                else if (targetCharm && before && RandomUtil.RandomChance(EnchantmentTuning.VigorFightChance)) social.ActorWinsFight = false;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Enchanted Vigor fight", error); }
+            if (!EnchantmentRuntime.HasContext || !actor.IsHuman || !target.IsHuman
+                || actor.SimDescription.IsBonehilda || target.SimDescription.IsBonehilda) return;
+            bool actorCharm = EnchantmentRuntime.Carried(actor, EnchantmentTuning.Vigor) != null;
+            if (actorCharm == (EnchantmentRuntime.Carried(target, EnchantmentTuning.Vigor) != null) || fight.ActorWinsFight == actorCharm) return;
+            if (RandomUtil.RandomChance(EnchantmentTuning.VigorFightChance)) fight.ActorWinsFight = actorCharm;
         }
     }
 
@@ -516,19 +463,14 @@ namespace Arcana
 
         internal static ListenerAction OnFullMoon(Event args)
         {
-            try
+            Sim sim = args.Actor as Sim;
+            if (!Carrier(sim) || sim.InteractionQueue == null) return ListenerAction.Keep;
+            foreach (InteractionInstance queued in new List<InteractionInstance>(sim.InteractionQueue.InteractionList))
             {
-                Sim sim = args.Actor as Sim;
-                if (!Carrier(sim) || sim.InteractionQueue == null) return ListenerAction.Keep;
-                foreach (InteractionInstance queued in new List<InteractionInstance>(sim.InteractionQueue.InteractionList))
-                {
-                    OccultWerewolf.TransformationToWerewolf change = queued as OccultWerewolf.TransformationToWerewolf;
-                    if (change != null && change.FeralChange) sim.InteractionQueue.CancelInteraction(change, false);
-                }
-                Announce(sim);
+                OccultWerewolf.TransformationToWerewolf change = queued as OccultWerewolf.TransformationToWerewolf;
+                if (change != null && change.FeralChange) sim.InteractionQueue.CancelInteraction(change, false);
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Moonbound", error); }
+            Announce(sim);
             return ListenerAction.Keep;
         }
 
@@ -560,9 +502,7 @@ namespace Arcana
             foreach (ulong id in new List<ulong>(suppressed.Keys))
             {
                 Sim sim = EnchantmentNative.SimFor(id);
-                try { if (sim != null && World.GetLunarPhase() == 0 && SimClock.IsNightTime()) Resume(sim); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Moonbound release", error); }
+                if (sim != null && World.GetLunarPhase() == 0 && SimClock.IsNightTime()) Resume(sim);
             }
             suppressed.Clear();
             notified.Clear();

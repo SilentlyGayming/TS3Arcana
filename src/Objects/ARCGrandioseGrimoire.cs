@@ -22,65 +22,22 @@ namespace Sims3.Gameplay.Objects.Arcana
         internal void LightStudyCandle()
         {
             if (mStudyCandle != null || HasBeenDestroyed) return;
-            VisualEffect candle = null;
-            bool startAttempted = false;
-            try
-            {
-                candle = VisualEffect.Create("ep7CandleStationStart_main");
-                if (candle == null || !candle.ParentTo(this, Slot.FXJoint_0)) return;
-                startAttempted = true;
-                if (!candle.Start()) return;
-
-                mStudyCandle = candle;
-                candle = null;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Grimoire candle start", error); }
-            finally { ReleaseCandleEffect(candle, startAttempted); }
-        }
-        // Always dispose the effect, even when stopping it fails or resets the Sim.
-        private static bool ReleaseCandleEffect(VisualEffect effect, bool stop)
-        {
-            if (effect == null) return false;
-            bool released = true;
-            try { if (stop) released = effect.Stop(VisualEffect.TransitionType.SoftTransition); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { released = false; JournalBootstrap.ReportOnce("Grimoire candle stop", error); }
-            finally
-            {
-                try { effect.Dispose(); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { released = false; JournalBootstrap.ReportOnce("Grimoire candle dispose", error); }
-            }
-            return released;
+            VisualEffect candle = VisualEffect.Create("ep7CandleStationStart_main");
+            if (candle == null) return;
+            candle.ParentTo(this, Slot.FXJoint_0);
+            candle.Start();
+            mStudyCandle = candle;
         }
         internal void ExtinguishStudyCandle() { StopStudyCandle(true); }
         private void StopStudyCandle(bool smoke)
         {
             VisualEffect candle = mStudyCandle;
+            if (candle == null) return;
             mStudyCandle = null;
-
-            if (ReleaseCandleEffect(candle, true) && smoke && !HasBeenDestroyed && InWorld && !InInventory)
-                EmitCandleSmoke();
-        }
-        private void EmitCandleSmoke()
-        {
-            VisualEffect effect = null;
-            bool startAttempted = false;
-            try
-            {
-                effect = VisualEffect.Create("ep7CandleStationStop_main");
-                if (effect == null || !effect.ParentTo(this, Slot.FXJoint_0)) return;
-                // Use the native one-shot smoke transition and check that it starts before handing it
-                // to the engine.
-                startAttempted = true;
-                if (!effect.Start(VisualEffect.TransitionType.HardTransition, false)) return;
-                effect.SetAutoDestroy(true);
-                effect = null;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Grimoire candle smoke", error); }
-            finally { ReleaseCandleEffect(effect, startAttempted); }
+            candle.Stop(VisualEffect.TransitionType.SoftTransition);
+            candle.Dispose();
+            if (smoke && !HasBeenDestroyed && InWorld && !InInventory)
+                VisualEffect.FireOneShotEffect("ep7CandleStationStop_main", this, Slot.FXJoint_0, VisualEffect.TransitionType.HardTransition);
         }
         public override void Dispose()
         {
@@ -562,9 +519,7 @@ namespace Arcana
             foreach (SimDescription description in new List<SimDescription>(household.AllSimDescriptions))
             {
                 if (description == null) continue;
-                try { GrantForCas(description.CreatedSim, household); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Supplying CAS starting grimoire", error); }
+                GrantForCas(description.CreatedSim, household);
             }
         }
 
@@ -638,23 +593,16 @@ namespace Arcana
                 {
                     created = GlobalFunctions.CreateObjectOutOfWorld(BookKey) as GameObject;
                     GrandioseGrimoire book = created as GrandioseGrimoire;
-                    if (book == null) throw new InvalidOperationException("The private Grimoire factory did not initialize GrandioseGrimoire.");
-                    if (!book.Claim(actor, starting)) throw new InvalidOperationException("The new Grimoire could not be claimed by its recipient.");
+                    if (book == null || !book.Claim(actor, starting)) return;
                     // Same native insertion helper as GrantMagicWand and other default objects.
                     // It destroys the object on refusal, so do not destroy it a second time.
                     if (!actor.TryAddObjectToInventory(book))
                     {
                         created = null;
-                        throw new InvalidOperationException("The recipient inventory refused the new Grimoire.");
+                        return;
                     }
                     kept = true;
                 }
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Supplying claimed conversion grimoire", error);
-                return;
             }
             finally
             {
@@ -667,13 +615,8 @@ namespace Arcana
 
         private static void Record(SimDescription description)
         {
-            try
-            {
-                SpellKnowledgeSkill state = SpellKnowledge.Read(description, true);
-                if (state != null) state.SetValue(GrantedKey, 1f);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Recording a supplied Grimoire", error); }
+            SpellKnowledgeSkill state = SpellKnowledge.Read(description, true);
+            if (state != null) state.SetValue(GrantedKey, 1f);
         }
     }
 }

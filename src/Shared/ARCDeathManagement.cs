@@ -51,8 +51,6 @@ namespace Arcana
             ulong id = sim.SimDescription.SimDescriptionId;
             requests.Add(id, true);
             try { return sim.Kill(cause); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Requesting native death", error); return false; }
             finally { requests.Remove(id); }
         }
 
@@ -93,7 +91,7 @@ namespace Arcana
                 seams = resolved;
                 proxy = installed;
             }
-            catch (Exception error) { JournalBootstrap.Report("Installing the reaping integration", error); }
+            catch (Exception error) { JournalBootstrap.Report(error); }
         }
 
         internal static void ReconcileWorld(bool transitioning)
@@ -101,7 +99,7 @@ namespace Arcana
             WorldStateOwnership.Reconcile("deathTemporaryTraits", ref sTemporaryTraits, transitioning);
             if (sTemporaryTraits == null || sTemporaryTraits.Count == 0) return;
             foreach (ulong id in new List<ulong>(sTemporaryTraits))
-                JournalBootstrap.TryRun("Repairing a saved reaping state", delegate { RepairLoaded(id); });
+                JournalBootstrap.TryRun(delegate { RepairLoaded(id); });
             sTemporaryTraits.Clear();
         }
 
@@ -123,9 +121,7 @@ namespace Arcana
         {
             foreach (ReapingAttempt attempt in new List<ReapingAttempt>(armed))
             {
-                try { Disarm(attempt); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Releasing reaping state", error); }
+                Disarm(attempt);
             }
             armed.Clear();
             attempts.Clear();
@@ -145,7 +141,7 @@ namespace Arcana
             ReapingAttempt attempt = null;
             try { attempt = Decide(parameters.Actor as Sim, parameters.Target as Sim); }
             catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Choosing a reaping outcome", error); }
+            catch (Exception error) { JournalBootstrap.Report(error); }
             if (attempt == null) return native.CreateInstanceFromParameters(ref parameters);
 
             MagicalReapSoul reap = new MagicalReapSoul();
@@ -243,7 +239,7 @@ namespace Arcana
             catch (Exception error)
             {
                 Disarm(attempt);
-                JournalBootstrap.Report("Preparing a magical rescue", error);
+                JournalBootstrap.Report(error);
             }
         }
 
@@ -302,14 +298,9 @@ namespace Arcana
 
         internal static void AfterRun(ReapingAttempt attempt)
         {
-            try
-            {
-                Disarm(attempt);
-                RemoveStaleHandler(attempt);
-                Commit(attempt);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Finishing a magical rescue", error); }
+            Disarm(attempt);
+            RemoveStaleHandler(attempt);
+            Commit(attempt);
         }
 
         internal static void AfterCleanup(ReapingAttempt attempt)
@@ -320,8 +311,6 @@ namespace Arcana
                 Commit(attempt);
                 if (attempt.Committed) RequestDeparture(attempt);
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Finishing a magical rescue", error); }
             finally
             {
                 attempt.Finished = true;
@@ -378,9 +367,8 @@ namespace Arcana
             attempt.FeedbackShown = true;
             Sim victim = attempt.Victim;
             if (victim == null || victim.HasBeenDestroyed || victim.SimDescription == null) return;
-            JournalBootstrap.TryRun("Showing a magical rescue", delegate
+            if (GrimReaperSituation.ShouldDoDeathEvent(victim))
             {
-                if (!Notifies(victim)) return;
                 string name = victim.SimDescription.FirstName;
                 string text = attempt.Source == DeathProtection.SecondChance
                     ? JournalText.Format("Arcana.Death.Rescue.SecondChance", name) : JournalText.Format("Arcana.Death.Rescue.CheatDeath", name);
@@ -388,35 +376,8 @@ namespace Arcana
                 ObjectGuid speaker = grim == null || grim.HasBeenDestroyed ? victim.ObjectId : grim.ObjectId;
                 StyledNotification.Show(new StyledNotification.Format(text, speaker, victim.ObjectId,
                     StyledNotification.NotificationStyle.kGameMessagePositive));
-            });
-            JournalBootstrap.TryRun("Showing a magical rescue glow", delegate { Glow(victim); });
-        }
-
-        private static bool Notifies(Sim victim)
-        {
-            try { return GrimReaperSituation.ShouldDoDeathEvent(victim); }
-            catch (ResetException) { throw; }
-            catch (Exception) { return false; }
-        }
-
-        private static void Glow(Sim sim)
-        {
-            if (!Flash(sim, LookingLivelyReaction.Flash, Sim.FXJoints.Pelvis)) Flash(sim, LookingLivelyReaction.FallbackFlash, Sim.FXJoints.Spine0);
-        }
-
-        private static bool Flash(Sim sim, string name, Slot joint)
-        {
-            VisualEffect effect = VisualEffect.Create(name);
-            if (effect == null) return false;
-            bool handedOff = false;
-            try
-            {
-                if (!effect.ParentTo(sim, joint) || !effect.Start(VisualEffect.TransitionType.SoftTransition, false)) return false;
-                effect.SetAutoDestroy(true);
-                handedOff = true;
-                return true;
             }
-            finally { if (!handedOff) effect.Dispose(); }
+            LookingLivelyReaction.PlayFlash(victim);
         }
 
         internal static void Mark(ulong id)
@@ -485,9 +446,7 @@ namespace Arcana
         // Equal to EA's registered handler, so the shared state machine can drop exactly that one callback.
         internal SacsEventHandler UnluckyHandler(GrimReaperSituation.ReapSoul reap)
         {
-            try { return Delegate.CreateDelegate(typeof(SacsEventHandler), reap, unlucky) as SacsEventHandler; }
-            catch (ResetException) { throw; }
-            catch (Exception) { return null; }
+            return Delegate.CreateDelegate(typeof(SacsEventHandler), reap, unlucky) as SacsEventHandler;
         }
     }
 
@@ -632,7 +591,7 @@ namespace Arcana
             if (Finished || Temporary == null || Temporary.Released) return;
             if (Instance.PastBranchPoint || ++watches > WatchLimit)
             {
-                JournalBootstrap.TryRun("Releasing a magical rescue", delegate { DeathManagement.ReleaseTemporary(this); });
+                DeathManagement.ReleaseTemporary(this);
                 return;
             }
             Simulator.AddObject(new Sims3.UI.OneShotFunctionTask(Watch));

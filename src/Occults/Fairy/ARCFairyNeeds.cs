@@ -32,9 +32,7 @@ namespace Arcana
             foreach (Sim sim in sims)
             {
                 if (sim == null || (refreshed != null && refreshed.ContainsKey(sim))) continue;
-                try { Refresh(sim); }
-                catch (Sims3.SimIFace.ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Fairy needs upkeep", error); }
+                Refresh(sim);
             }
         }
         internal static void Refresh(Sim sim)
@@ -142,7 +140,6 @@ namespace Arcana
         private static readonly FieldInfo Hunger = PanelType == null ? null : PanelType.GetField("mHungerPlantSimWraps", NativeReflection.Instance);
         private static readonly FieldInfo Bladder = PanelType == null ? null : PanelType.GetField("mBladderPlantSimWraps", NativeReflection.Instance);
         private Cover hunger, bladder;
-        private readonly FairyNeedColors colors = new FairyNeedColors();
         internal void Update(IHudModel model)
         {
             if (PanelInstance == null)
@@ -153,7 +150,6 @@ namespace Arcana
             object panel = NativeReflection.Call(PanelInstance, null, null, "MotivesPanel.Instance");
             SimInfo info = model == null ? null : model.GetCurrentSimInfo();
             Sim sim = info == null ? null : GlobalFunctions.ConvertGuidToObject<Sim>(info.mGuid);
-            colors.Update(panel, info, MagicCasters.HasOccult(sim, OccultTypes.Fairy));
             if (panel == null || !FairyNeeds.ActiveForHud(sim) || Hunger == null || Bladder == null) { ReleaseCovers(); return; }
             Window hungerCover = NativeReflection.Field(Hunger, panel, "MotivesPanel.mHungerPlantSimWraps") as Window;
             Window bladderCover = NativeReflection.Field(Bladder, panel, "MotivesPanel.mBladderPlantSimWraps") as Window;
@@ -173,7 +169,7 @@ namespace Arcana
         }
         public void Dispose()
         {
-            try { ReleaseCovers(); } finally { colors.Dispose(); }
+            ReleaseCovers();
         }
         private void ReleaseCovers()
         {
@@ -239,119 +235,4 @@ namespace Arcana
         }
     }
 
-    // Tint only the displayed bars after native repaint; leave motive data and textures intact.
-    internal sealed class FairyNeedColors : IDisposable
-    {
-        private static readonly Type PanelType = typeof(HudController).Assembly.GetType("Sims3.UI.Hud.MotivesPanel");
-        private static readonly Type BarType = PanelType == null ? null : PanelType.GetNestedType("MotiveBar", BindingFlags.Public | BindingFlags.NonPublic);
-        private static readonly FieldInfo Bars = PanelType == null ? null : PanelType.GetField("mMotiveBars", NativeReflection.Instance);
-        private static readonly FieldInfo Foreground = BarType == null ? null : BarType.GetField("mForegroundFillWin", NativeReflection.Instance);
-        private static readonly FieldInfo NativeRanges = typeof(Sims3.Gameplay.Autonomy.Motive).GetField("kLHSMoodColorRanges", NativeReflection.Static);
-
-        private const float MissingMotive = -1000f;
-        private readonly Dictionary<WindowBase, Color> natives = new Dictionary<WindowBase, Color>();
-        private readonly Dictionary<WindowBase, uint> painted = new Dictionary<WindowBase, uint>();
-
-        internal void Update(object panel, SimInfo info, bool fairy)
-        {
-            if (panel == null || !fairy || info == null || info.mMotives == null || Bars == null || Foreground == null) { Dispose(); return; }
-            Array bars = NativeReflection.Field(Bars, panel, "MotivesPanel.mMotiveBars") as Array;
-            if (bars == null) { Dispose(); return; }
-            float hue, saturation, value;
-            Color accent = new Color(OccultAssetData.Accent(OccultTypes.Fairy));
-            ToHsv(accent, out hue, out saturation, out value);
-            float topSaturation, topValue;
-            NativeTop(out topSaturation, out topValue);
-            List<WindowBase> present = new List<WindowBase>();
-            for (int i = 0; i < bars.Length && i < info.mMotives.Length; i++)
-            {
-                object bar = bars.GetValue(i);
-                MotiveInfo motive = info.mMotives[i];
-                if (bar == null || motive == null || motive.mValue <= MissingMotive) continue;
-                // EA declares this control as WindowBase, not necessarily Window.
-                WindowBase fill = NativeReflection.Field(Foreground, bar, "MotiveBar.mForegroundFillWin") as WindowBase;
-                if (fill == null || fill.Disposed) continue;
-                present.Add(fill);
-                // Native fills are HSV tuning already converted to RGB; urgency lives in the
-                // background fill, so keep the native depth cue and swap only the hue.
-                float nativeHue, nativeSaturation, nativeValue;
-                ToHsv(motive.mFillColor, out nativeHue, out nativeSaturation, out nativeValue);
-                uint tint = FromHsv(hue, Math.Min(1f, nativeSaturation * saturation / topSaturation),
-                    Math.Min(1f, nativeValue * value / topValue), motive.mFillColor.Alpha);
-                natives[fill] = motive.mFillColor;
-                painted[fill] = tint;
-                if (fill.ShadeColor.ARGB != tint)
-                {
-                    fill.ShadeColor = new Color(tint);
-                    fill.Invalidate();
-                }
-            }
-            List<WindowBase> gone = new List<WindowBase>();
-            foreach (WindowBase fill in painted.Keys)
-                if (!present.Contains(fill)) gone.Add(fill);
-            foreach (WindowBase fill in gone) Restore(fill);
-        }
-
-        private static void NativeTop(out float saturation, out float value)
-        {
-            saturation = 0.9f; value = 0.9f;
-            float[] ranges = NativeRanges == null ? null : NativeRanges.GetValue(null) as float[];
-            if (ranges == null || ranges.Length < 6 || ranges[4] <= 0f || ranges[5] <= 0f) return;
-            saturation = ranges[4]; value = ranges[5];
-        }
-
-        private static void ToHsv(Color color, out float hue, out float saturation, out float value)
-        {
-            float red = color.Red / 255f, green = color.Green / 255f, blue = color.Blue / 255f;
-            float brightest = Math.Max(red, Math.Max(green, blue)), darkest = Math.Min(red, Math.Min(green, blue)), spread = brightest - darkest;
-            value = brightest;
-            saturation = brightest <= 0f ? 0f : spread / brightest;
-            if (spread <= 0f) { hue = 0f; return; }
-            if (brightest == red) hue = (green - blue) / spread;
-            else if (brightest == green) hue = 2f + (blue - red) / spread;
-            else hue = 4f + (red - green) / spread;
-            hue /= 6f;
-            if (hue < 0f) hue += 1f;
-        }
-
-        private static uint FromHsv(float hue, float saturation, float value, byte alpha)
-        {
-            float sector = hue * 6f % 6f;
-            int index = (int)Math.Floor(sector);
-            float part = sector - index;
-            float low = value * (1f - saturation), falling = value * (1f - saturation * part), rising = value * (1f - saturation * (1f - part));
-            float red, green, blue;
-            switch (index)
-            {
-                case 0: red = value; green = rising; blue = low; break;
-                case 1: red = falling; green = value; blue = low; break;
-                case 2: red = low; green = value; blue = rising; break;
-                case 3: red = low; green = falling; blue = value; break;
-                case 4: red = rising; green = low; blue = value; break;
-                default: red = value; green = low; blue = falling; break;
-            }
-            return new Color((int)Math.Round(red * 255f), (int)Math.Round(green * 255f), (int)Math.Round(blue * 255f), alpha).ARGB;
-        }
-
-        private void Restore(WindowBase fill)
-        {
-            uint tint;
-            Color native;
-
-            if (painted.TryGetValue(fill, out tint) && natives.TryGetValue(fill, out native)
-                && !fill.Disposed && fill.ShadeColor.ARGB == tint)
-            {
-                fill.ShadeColor = native;
-                fill.Invalidate();
-            }
-            painted.Remove(fill);
-            natives.Remove(fill);
-        }
-
-        public void Dispose()
-        {
-            foreach (WindowBase fill in new List<WindowBase>(painted.Keys)) Restore(fill);
-            painted.Clear(); natives.Clear();
-        }
-    }
 }

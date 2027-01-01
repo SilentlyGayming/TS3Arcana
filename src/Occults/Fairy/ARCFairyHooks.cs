@@ -19,29 +19,20 @@ namespace Arcana
         internal static void HideObsoleteFairyReward()
         {
             if (!GameUtils.IsInstalled(ProductVersion.EP7)) return;
-            try
+            // GetTraitFromDictionary returns a clone, not the template used by the shop.
+            // GetDictionaryTraits enumerates the actual dictionary values.
+            Sims3.Gameplay.ActorSystems.Trait trait = null;
+            foreach (Sims3.Gameplay.ActorSystems.Trait candidate in TraitManager.GetDictionaryTraits)
             {
-                // GetTraitFromDictionary returns a clone, not the template used by the shop.
-                // GetDictionaryTraits enumerates the actual dictionary values.
-                Sims3.Gameplay.ActorSystems.Trait trait = null;
-                foreach (Sims3.Gameplay.ActorSystems.Trait candidate in TraitManager.GetDictionaryTraits)
-                {
-                    if (candidate.Guid == TraitNames.FairyQueen) { trait = candidate; break; }
-                }
-                if (trait == null) throw new InvalidOperationException("FairyQueen trait template was not found.");
-                FieldInfo dataField = typeof(Sims3.Gameplay.ActorSystems.Trait).GetField("mNonPersistableData", BindingFlags.Instance | BindingFlags.NonPublic);
-                if (dataField == null) throw new MissingFieldException("Trait", "mNonPersistableData");
-                object data = dataField.GetValue(trait);
-                FieldInfo ageField = data.GetType().GetField("mAgeSpeciesAvailabiltiyFlag", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (ageField == null) throw new MissingFieldException("Trait.NonPersistableData", "mAgeSpeciesAvailabiltiyFlag");
-                ageField.SetValue(data, Sims3.SimIFace.CAS.CASAGSAvailabilityFlags.GenderMask);
-                dataField.SetValue(trait, data);
-                if (trait.AgeSpeciesAvailabiltiyFlag != Sims3.SimIFace.CAS.CASAGSAvailabilityFlags.GenderMask ||
-                    trait.TraitValidForAgeSpecies(Sims3.SimIFace.CAS.CASAGSAvailabilityFlags.HumanYoungAdult))
-                    throw new InvalidOperationException("FairyQueen template still admits a human Sim to the reward shop.");
+                if (candidate.Guid == TraitNames.FairyQueen) { trait = candidate; break; }
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Hiding obsolete Fairy lifetime reward", error); }
+            if (trait == null) return;
+            // The data is a struct, so the boxed copy has to be written back.
+            FieldInfo dataField = typeof(Sims3.Gameplay.ActorSystems.Trait).GetField("mNonPersistableData", BindingFlags.Instance | BindingFlags.NonPublic);
+            object data = dataField.GetValue(trait);
+            FieldInfo ageField = data.GetType().GetField("mAgeSpeciesAvailabiltiyFlag", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            ageField.SetValue(data, Sims3.SimIFace.CAS.CASAGSAvailabilityFlags.GenderMask);
+            dataField.SetValue(trait, data);
         }
     }
 
@@ -233,7 +224,6 @@ namespace Arcana
     // publishing the instance.
     internal sealed class FairyAuraAddition : IDisposable
     {
-        private static readonly System.Reflection.FieldInfo Info = typeof(Buff).GetField("mInfo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         [Persistable(false)] private static readonly Dictionary<ulong, Slot> Slots = new Dictionary<ulong, Slot>();
         private readonly ulong key;
         private readonly Slot slot;
@@ -267,7 +257,7 @@ namespace Arcana
         {
             ulong key = (ulong)FairyAuras.ProjectingBuff(ability);
             BuffInstance template;
-            if (Info == null || !BuffManager.BuffDictionary.TryGetValue(key, out template) || template == null) return null;
+            if (!BuffManager.BuffDictionary.TryGetValue(key, out template) || template == null) return null;
             Slot slot;
             if (Slots.TryGetValue(key, out slot))
             {
@@ -278,7 +268,7 @@ namespace Arcana
                 // Never overwrite a foreign replacement. Use the native data and
                 // native Clone contract, not a re-created/tuned approximation.
                 if (template.mBuff == null || template.mBuff.GetType() != typeof(BuffFairyAuraProjecting)) return null;
-                Buff.BuffData data = Info.GetValue(template.mBuff) as Buff.BuffData;
+                Buff.BuffData data = OccultMoodlets.Info(template.mBuff);
                 if (data == null || !(template is BuffFairyAuraProjecting.BuffAuraInstanceBase)) return null;
                 slot = new Slot();
                 slot.Original = template;

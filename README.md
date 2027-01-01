@@ -40,3 +40,30 @@ Output: `build/output/Arcana - An Occult Overhaul.package`.
 Place the generated `.package` file in:
 
 `Documents/Electronic Arts/The Sims 3/Mods/Packages`
+
+## Finding UI artwork
+
+Start in `assets/UI/Icons` and choose the surface where the icon appears.
+
+| Folder | Contents |
+| --- | --- |
+| `Moodlets/Enchantments` | Enchanted effects and both Tragic Clown images |
+| `Moodlets/Occults` | Fairy, Genie and Witch fizzle icons |
+| `Moodlets/Potions` | Love Potion artwork used by Irresistible |
+| `Perks/{Fairy,Genie,Witch}` | Perk tree artwork by occult |
+| `HUD`, `Menus`, `Skills`, `LifeStates` | Matching artwork for all three occults together |
+| `Grimoire` | Category icons |
+
+The Fairy needs overlay and its layout stay together in `assets/UI/Needs`.
+The build reads the artwork through `Arcana - UI.py` and `Arcana - Resources.py`.
+Keep filenames stable when replacing art. New moodlets require a matching resource registration.
+EnchantedBane has no dedicated PNG in the supplied project and retains its existing fallback.
+
+## Mystic Matchmaker
+
+In `src/Mystic`, use the collapsible regions to navigate the two C# files.
+
+- `ARCMysticService.cs` covers settings, identity, outfit, phone, dispatch, visit states and social restrictions.
+- `ARCMysticShop.cs` covers transactions, stock, placement and the Love Potion.
+
+The two XML resources retain their original names and tuning bindings.

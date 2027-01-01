@@ -4,7 +4,7 @@ using System.Reflection;
 [assembly: Tunable]
 [assembly: PersistableStatic]
 [assembly: AssemblyVersion("0.9.0.0")]
-[assembly: AssemblyFileVersion("0.9.12.0")]
+[assembly: AssemblyFileVersion("0.9.26.7")]
 
 namespace Arcana
 {
@@ -35,8 +35,7 @@ namespace Arcana
         private static int generation;
         [Persistable(false)] private static string loadedWorld;
         [Persistable(false)] private static bool loadPending;
-        private static readonly Dictionary<string, bool> reportedOperations = new Dictionary<string, bool>();
-        private static int logs;
+        [Persistable(false)] private static readonly List<string> reported = new List<string>();
 
         static JournalBootstrap()
         {
@@ -56,23 +55,13 @@ namespace Arcana
             WorldStateOwnership.Suspend();
             EnchantedGrove.ForgetAll();
             OnWorldExiting(sender, args);
-            reportedOperations.Clear();
-            logs = 0;
+            reported.Clear();
             foreach (PerkProgressSource source in PerkProgressSource.All) source.ResetThresholds();
-            try
-            {
-                WishState.Prepare();
-                if (GameUtils.IsInstalled(ProductVersion.EP7)) SpellKnowledgeGates.Prepare();
-                MagicLifecycle.Prepare();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                Report("Preparing Spell Knowledge and Witch recovery", error);
-            }
+            TryRun(WishState.Prepare);
+            if (GameUtils.IsInstalled(ProductVersion.EP7)) TryRun(SpellKnowledgeGates.Prepare);
+            TryRun(MagicLifecycle.Prepare);
+            TryRun(LovePotion.Prepare);
+            TryRun(MysticFortunes.Prepare);
         }
 
         private static void OnWorldLoaded(object sender, EventArgs args)
@@ -89,39 +78,22 @@ namespace Arcana
             loadPending = false;
             worldReady = true;
             DeathManagement.Start();
-            if (GameUtils.IsInstalled(ProductVersion.EP7))
-            {
-                try { PerkLedger.StartWorld(); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { Report("Preparing travelling perk ledgers", error); }
-            }
-            FairyHooks.HideObsoleteFairyReward();
+            if (GameUtils.IsInstalled(ProductVersion.EP7)) TryRun(PerkLedger.StartWorld);
+            TryRun(FairyHooks.HideObsoleteFairyReward);
             RunLater(FairyHooks.HideObsoleteFairyReward);
-            ArcanaCheats.Start();
-            try { ArcanaSettingsAccess.Start(); }
-            catch (ResetException) { ArcanaSettingsAccess.Stop(); throw; }
-            catch (Exception error) { ArcanaSettingsAccess.Stop(); Report("Starting Arcana settings", error); }
-            TryRun("Starting occult menu icons", OccultPieMenu.Start);
-            try { WishState.Start(); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { Report("Starting Genie wishes", error); }
+            TryRun(ArcanaCheats.Start);
+            TryRun(ArcanaSettingsAccess.Start);
+            OccultPieMenu.Start();
+            TryRun(WishState.Start);
             entry = new SPJournalBaseHooks();
             entry.Refresh();
             meter = new OccultMeter();
-            try
-            {
-                MagicLifecycle.Start();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                MagicLifecycle.Stop();
-                Report("Starting Witch gameplay", error);
-            }
-            TryRun("Updating moodlet names", MoodletNames.Refresh);
+            TryRun(MagicLifecycle.Start);
+            TryRun(MoodletNames.Refresh);
+            // World loading can replace the native buff and recipe tables.
+            TryRun(LovePotion.Prepare);
+            TryRun(MysticFortunes.Prepare);
+            TryRun(MysticVisits.Start);
             meter.RefreshNow();
             meter.Refresh();
         }
@@ -149,6 +121,7 @@ namespace Arcana
                 EnchantmentEffects.ClearSaved();
                 EnchantmentNative.ClearSaved();
                 SupernaturalVisitors.ClearSaved();
+                MysticRegistry.ClearSaved();
                 EnchantmentRuntime.Clear();
                 FairyMenu.Clear();
                 FairyTuning.Clear();
@@ -172,6 +145,7 @@ namespace Arcana
             EnchantmentEffects.ReconcileWorld(transitioning);
             EnchantmentNative.ReconcileWorld(transitioning);
             SupernaturalVisitors.ReconcileWorld(transitioning);
+            MysticRegistry.ReconcileWorld(transitioning);
             GeniePerks.ReconcileWorld(transitioning);
             RisingTide.ReconcileWorld(transitioning);
             HeartsDesireLedger.ReconcileWorld(transitioning);
@@ -189,39 +163,29 @@ namespace Arcana
             PerkLedger.WorldReady = false;
             generation++;
             // Each system stops on its own, so one failure cannot leave the others running into the next world.
-            TryRun("Stopping death handling", DeathManagement.Stop);
-            TryRun("Stopping Arcana settings", ArcanaSettingsAccess.Stop);
-            TryRun("Stopping cheats", ArcanaCheats.Stop);
-            TryRun("Stopping visitors", SupernaturalVisitors.Suspend);
-            TryRun("Stopping occult menu icons", OccultPieMenu.Stop);
-            TryRun("Releasing resting Genies", LampRetreat.ReleaseAll);
-            TryRun("Clearing age wishes", WishAging.Clear);
-            TryRun("Stopping Genie wishes", WishState.Stop);
-            TryRun("Stopping magic", MagicLifecycle.Stop);
-            TryRun("Stopping Journal animation", UiAnimationClock.Shutdown);
-            Close(window);
+            TryRun(DeathManagement.Stop);
+            TryRun(ArcanaSettingsAccess.Stop);
+            TryRun(ArcanaCheats.Stop);
+            TryRun(SupernaturalVisitors.Suspend);
+            TryRun(MysticVisits.Stop);
+            TryRun(OccultPieMenu.Stop);
+            TryRun(LampRetreat.ReleaseAll);
+            TryRun(WishAging.Clear);
+            TryRun(WishState.Stop);
+            TryRun(MagicLifecycle.Stop);
+            TryRun(UiAnimationClock.Shutdown);
+            TryRun(delegate { Close(window); });
             if (meter != null)
             {
                 OccultMeter oldMeter = meter;
                 meter = null;
-                oldMeter.Dispose();
+                TryRun(oldMeter.Dispose);
             }
             if (entry != null)
             {
                 SPJournalBaseHooks old = entry;
                 entry = null;
-                try
-                {
-                    old.Dispose();
-                }
-                catch (ResetException)
-                {
-                    throw;
-                }
-                catch (Exception error)
-                {
-                    Report("Removing the Simology button", error);
-                }
+                TryRun(old.Dispose);
             }
         }
 
@@ -234,73 +198,27 @@ namespace Arcana
             int token = generation;
             Simulator.AddObject(new Sims3.UI.OneShotFunctionTask(delegate
             {
-                if (worldReady && token == generation)
-                {
-                    try { action(); }
-                    catch (ResetException) { throw; }
-                    catch (Exception error)
-                    {
-                        MethodInfo method = action.Method;
-                        string owner = method.DeclaringType == null ? "unknown" : method.DeclaringType.FullName;
-                        ReportOnce("Deferred callback: " + owner + "." + method.Name, error);
-                    }
-                }
+                if (worldReady && token == generation) TryRun(action);
             }));
         }
 
-        internal static void TryRun(string operation, Sims3.UI.Function action)
+        // For engine callbacks only: a listener or repeating alarm that throws is dropped for the session.
+        internal static void TryRun(Sims3.UI.Function action)
         {
             try { action(); }
             catch (ResetException) { throw; }
-            catch (Exception error) { ReportOnce(operation, error); }
+            catch (Exception error) { Report(error); }
         }
 
-        private const int MostLogs = 20;
+        private const int MostReports = 20;
 
-        internal static void ReportOnce(string operation, Exception error) { Report(operation, error); }
-
-        // Each failing operation is logged once per world.
-        internal static void Report(string operation, Exception error)
+        // Uses the game's own script error file, once for each distinct error in a world.
+        internal static void Report(Exception error)
         {
-            if (reportedOperations.ContainsKey(operation)) return;
-            reportedOperations[operation] = true;
-            if (logs >= MostLogs) return;
-            logs++;
-            WriteLog("<Operation>" + Escape(operation) + "</Operation><Exception>"
-                + Escape(error.ToString()) + "</Exception>");
-        }
-
-        private static bool WriteLog(string payload)
-        {
-            try
-            {
-                uint handle = 0;
-                Simulator.CreateScriptErrorFile(ref handle);
-                if (handle == 0)
-                {
-                    return false;
-                }
-                try
-                {
-                    string xml = "<SupernaturalJournal>" + payload + "</SupernaturalJournal>";
-                    char[] buffer = new char[xml.Length + 1];
-                    xml.CopyTo(0, buffer, 0, xml.Length);
-                    return Simulator.AppendToScriptErrorFile(handle, buffer);
-                }
-                finally
-                {
-                    Simulator.CloseScriptErrorFile(handle);
-                }
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        private static string Escape(string value)
-        {
-            return value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+            string text = error.ToString();
+            if (reported.Count >= MostReports || reported.Contains(text)) return;
+            reported.Add(text);
+            new Sims3.Gameplay.Utilities.ScriptError(null, error, 0).WriteMiniScriptError();
         }
     }
 

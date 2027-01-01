@@ -395,7 +395,7 @@ namespace Arcana
             sample.Absorb = state != null && state.Timer(AbsorbEndsKey) > now ? state.Value(AbsorbBonusKey) : 0f;
             sample.Bonds = state == null ? 0 : state.FairyBonds.Count;
             float bonus = rules.Fairy.RegenerationBonus(sample.House, sample.Outdoors, sample.Grove, sample.Absorb, sample.Bonds, rules.Rank)
-                + rules.EnchantRegeneration;
+                + rules.EnchantRegeneration + rules.FortuneRegeneration;
             float rate = rules.Fairy.SignedRate(bonus);
             // Occultist's Bane stops recovery outright; emotional starvation is not magic and continues.
             if (rules.Suppressed) rate = Math.Min(0f, rules.Fairy.SignedRate(bonus - rules.EnchantRegeneration));
@@ -443,14 +443,8 @@ namespace Arcana
                     FairyMoodlets.UpdateDepletion(sim, rules, remaining);
                     CheckStarvation(sim, rules, state, remaining);
                 }
-                catch (ResetException)
-                {
-                    throw;
-                }
-                catch (Exception error)
-                {
-                    JournalBootstrap.Report("Fairy power upkeep", error);
-                }
+                catch (ResetException) { throw; }
+                catch (Exception error) { JournalBootstrap.Report(error); }
             }
         }
     }
@@ -771,6 +765,7 @@ namespace Arcana
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Fairy.Moodlet.WorldUndone.Name"), fairy.WorldUndone ? FairyRules.WorldUndoneRegeneration * 100f : 0f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Fairy.Perk.FairyGraces.Name"), fairy.Feeling ? (FairyRules.EmotionRate(fairy.Emotion) - 1f) * 100f : 0f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Journal.Overview.Regeneration.Enchantments"), rules.EnchantRegeneration * 100f);
+            CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Mystic.Fortune.Magician.Name"), rules.FortuneRegeneration * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Fairy.Moodlet.Exhaustion.Name"), sample.RecoveryBlocked ? -100f : fairy.Exhausted && sample.Hourly > 0f ? -CastingRules.ExhaustionRegeneration * 100f : 0f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Witch.Fizzle.Name"), sample.Fizzle ? -20f : 0f);
             if (sample.Hourly < 0f && fairy.Essence >= 3)

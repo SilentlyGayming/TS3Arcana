@@ -577,7 +577,7 @@ namespace Arcana
             catch (Exception error)
             {
                 Reset();
-                JournalBootstrap.ReportOnce("Showing enchanted object hover text", error);
+                JournalBootstrap.Report(error);
             }
         }
 

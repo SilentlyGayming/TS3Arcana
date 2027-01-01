@@ -105,30 +105,7 @@ namespace Arcana
             arrow.Invalidate();
         }
 
-        internal static void ApplyHud(Button book, Window glyph, Button familyTree, WindowBase panel)
-        {
-            try
-            {
-                CopyFace(Frame(book.Drawable), Frame(familyTree.Drawable));
-                Window zodiac = NativeLayouts.Find<Window>(panel, NativeLayouts.Zodiac);
-                if (zodiac != null && !zodiac.Disposed)
-                {
-                    Color shade = zodiac.ShadeColor;
-                    if (shade.Alpha != 0 && shade.ARGB != 0xFF002D74 && shade.ARGB != 0xFFFFFFFF)
-                    {
-                        glyph.ShadeColor = shade;
-                    }
-                }
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Reading the active UI skin for the HUD button", error);
-            }
-        }
+        internal static void ApplyHud(Button book, Button familyTree) { CopyFace(Frame(book.Drawable), Frame(familyTree.Drawable)); }
 
         internal static JournalFrames ApplyDialog(Dialog journal)
         {
@@ -167,14 +144,6 @@ namespace Arcana
                     StyleCounters(journal, Frame(sample.Drawable));
                 }
             });
-            for (uint i = 0; i < SPJournalGrimoire.CategoryCount; i++)
-            {
-                Text caption = NativeLayouts.Find<Text>(journal, NativeLayouts.GrimoireFirstCaption + i);
-                if (caption != null)
-                {
-                    caption.TextColor = new Color(0xFF0B246E);
-                }
-            }
             uint[] headerIds = {
                 NativeLayouts.GrimoireListTitle,
                 NativeLayouts.GrimoireTierHeader,
@@ -317,14 +286,6 @@ namespace Arcana
                     footer.Invalidate();
                     return true;
                 }
-                catch (ResetException)
-                {
-                    throw;
-                }
-                catch (Exception error)
-                {
-                    JournalBootstrap.ReportOnce("Loading a two-button frame donor", error);
-                }
                 finally
                 {
                     NativeLayouts.Release(layout, false);
@@ -370,32 +331,21 @@ namespace Arcana
 
         private static void UseDonor(string name, int export, Action<WindowBase> apply)
         {
+            Layout layout = UIManager.LoadLayout(NativeLayouts.Key(name));
             try
             {
-                Layout layout = UIManager.LoadLayout(NativeLayouts.Key(name));
-                try
+                if (NativeUi.HasLayout(layout))
                 {
-                    if (NativeUi.HasLayout(layout))
+                    WindowBase donor = layout.GetWindowByExportID(export);
+                    if (donor != null && !donor.Disposed)
                     {
-                        WindowBase donor = layout.GetWindowByExportID(export);
-                        if (donor != null && !donor.Disposed)
-                        {
-                            apply(donor);
-                        }
+                        apply(donor);
                     }
                 }
-                finally
-                {
-                    NativeLayouts.Release(layout, false);
-                }
             }
-            catch (ResetException)
+            finally
             {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Loading native donor layout " + name, error);
+                NativeLayouts.Release(layout, false);
             }
         }
 
@@ -522,6 +472,7 @@ namespace Arcana
         }
     }
 
+    // Marks the selected button of a group by giving it the recessed face at rest. A mouse press stays the game's own.
     internal sealed class TabFaces
     {
         private static readonly DrawableBase.ControlStates[] Replaced =
@@ -970,7 +921,7 @@ namespace Arcana
             {
                 layers[i] = journal.Control<Window>(NativeLayouts.StatusSparkleFirst + (uint)i);
             }
-            animation = new UiAnimation("Magical Power twinkle", Paint, Hide);
+            animation = new UiAnimation(Paint, Hide);
         }
 
         internal void SetFill(HeaderMeterBounds bounds)
@@ -1040,15 +991,13 @@ namespace Arcana
 
     internal sealed class UiAnimation
     {
-        private readonly string name;
         private readonly AnimationFrame paint;
         private readonly JournalAction hide;
         private int started;
         private bool running;
 
-        internal UiAnimation(string name, AnimationFrame paint, JournalAction hide)
+        internal UiAnimation(AnimationFrame paint, JournalAction hide)
         {
-            this.name = name;
             this.paint = paint;
             this.hide = hide;
         }
@@ -1062,20 +1011,7 @@ namespace Arcana
 
             started = System.Environment.TickCount;
             running = true;
-            try
-            {
-                UiAnimationClock.Add(this);
-            }
-            catch (ResetException)
-            {
-                Stop();
-                throw;
-            }
-            catch (Exception error)
-            {
-                Stop();
-                JournalBootstrap.ReportOnce("Starting " + name, error);
-            }
+            UiAnimationClock.Add(this);
         }
 
         internal void Stop()
@@ -1096,24 +1032,8 @@ namespace Arcana
                 return;
             }
             int elapsed = Math.Max(0, unchecked(now - started));
-            try
-            {
-                if (!paint(elapsed))
-                {
-                    Stop();
-                    return;
-                }
-            }
-            catch (ResetException)
-            {
-                Stop();
-                throw;
-            }
-            catch (Exception error)
-            {
-                Stop();
-                JournalBootstrap.ReportOnce("Animating " + name, error);
-            }
+            try { if (!paint(elapsed)) Stop(); }
+            catch { Stop(); throw; }
         }
 
         internal static Color Tint(uint rgb, float opacity)
@@ -1233,8 +1153,6 @@ namespace Arcana
         private const float TabGap = 9f;
         private const float TabHeight = 43f;
         private const float SelectedTabRise = 3f;
-        private static readonly Color SelectedTabColor = new Color(0xFFFFFFFF);
-        private static readonly Color UnselectedTabColor = new Color(0xFF8FA9D3);
         private const float CloseSize = 56f;
         private const float CancelSize = 29f;
         private const float CloseCenterX = 41f;
@@ -1253,6 +1171,7 @@ namespace Arcana
         private readonly List<Button> keyboardOrder = new List<Button>();
         private readonly Button[] tabs = new Button[JournalPages.Titles.Length];
 
+        private TabFaces tabFaces;
         private Layout layout;
         private Dialog root;
         private WindowBase viewport;
@@ -1273,8 +1192,6 @@ namespace Arcana
         private SPJournalGrimoire grimoirePage;
         private SPJournalOverview overviewPage;
         private StatusHeader header;
-        private bool headerReported;
-        private bool overviewReported;
         private Button keyboardButton;
         private JournalModal modal;
         internal event JournalAction ReadingClosed;
@@ -1374,6 +1291,7 @@ namespace Arcana
                 tabs[i] = Button(NativeLayouts.FirstTab + (uint)i, JournalPages.Titles[i], TabLeft, TabTop, 137, TabHeight,
                     delegate { RequestPage(tab); });
             }
+            tabFaces = new TabFaces(tabs);
             cancel = Control<Button>(NativeLayouts.Cancel);
             cancel.Visible = false;
             cancel.TooltipText = JournalText.Get("Arcana.Journal.Perks.Tooltip.Discard");
@@ -1655,19 +1573,9 @@ namespace Arcana
 
         private void Activate(JournalAction action)
         {
-            try
-            {
-                action();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Handling Supernatural Journal input", error);
-                Abandon();
-            }
+            // A failure must close the modal, or the game stays paused behind it.
+            try { action(); }
+            catch { Abandon(); throw; }
         }
 
         private void MoveKeyboard(int direction)
@@ -1739,25 +1647,12 @@ namespace Arcana
             {
                 return;
             }
-            try
+            Activate(delegate
             {
                 SimIdentity next = SimIdentity.Read(model);
-                if (next == null)
-                {
-                    Abandon();
-                    return;
-                }
-                RefreshSim(next);
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Refreshing the selected Sim", error);
-                Abandon();
-            }
+                if (next == null) Abandon();
+                else RefreshSim(next);
+            });
         }
 
         private void RefreshSim(SimIdentity next)
@@ -1833,23 +1728,7 @@ namespace Arcana
             {
                 return;
             }
-            try
-            {
-                header.Refresh(identity, model, selection);
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                if (!headerReported)
-                {
-                    headerReported = true;
-                    JournalBootstrap.ReportOnce("Refreshing the journal status header", error);
-                }
-                header.Refresh(null, model, null);
-            }
+            header.Refresh(identity, model, selection);
         }
 
         private void OnMotivesChanged(SimInfo info)
@@ -1912,42 +1791,29 @@ namespace Arcana
             {
                 return false;
             }
-            try
+            if (identity.SimDescriptionId == 0UL)
             {
-                if (identity.SimDescriptionId == 0UL)
-                {
-                    SimIdentity refreshed = SimIdentity.Read(model);
-                    if (refreshed == null || refreshed.Id != identity.Id || refreshed.SimDescriptionId == 0UL)
-                    {
-                        return false;
-                    }
-                    RefreshSim(refreshed);
-                    return true;
-                }
-
-                PowerProgress progress = occult.Progress.Read(identity, selection);
-                if (progress == null || !selection.Update(progress))
+                SimIdentity refreshed = SimIdentity.Read(model);
+                if (refreshed == null || refreshed.Id != identity.Id || refreshed.SimDescriptionId == 0UL)
                 {
                     return false;
                 }
-                RefreshOccultRank();
-                if (ActiveSelection != null)
-                {
-                    perkPage.Show(ActiveSelection);
-                }
-                RefreshOverview();
+                RefreshSim(refreshed);
                 return true;
             }
-            catch (ResetException)
+
+            PowerProgress progress = occult.Progress.Read(identity, selection);
+            if (progress == null || !selection.Update(progress))
             {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Refreshing occult progression", error);
-                Abandon();
                 return false;
             }
+            RefreshOccultRank();
+            if (ActiveSelection != null)
+            {
+                perkPage.Show(ActiveSelection);
+            }
+            RefreshOverview();
+            return true;
         }
 
         private void UpdateHeaderFromHud()
@@ -2015,16 +1881,10 @@ namespace Arcana
                     SetKeyboardButton(tabs[page]);
                 }
             }
-            catch (ResetException)
+            catch
             {
                 DismissPerkConfirmation();
                 throw;
-            }
-            catch (Exception error)
-            {
-                DismissPerkConfirmation();
-                JournalBootstrap.ReportOnce("Opening the perk purchase confirmation", error);
-                SetKeyboardButton(tabs[page]);
             }
         }
 
@@ -2046,34 +1906,22 @@ namespace Arcana
                 return;
             }
 
-            try
+            if (choice == PerkPurchaseChoice.Yes)
             {
-                if (choice == PerkPurchaseChoice.Yes)
+                if (!perkPage.Commit(true))
                 {
-                    if (!perkPage.Commit(true))
-                    {
-                        SetKeyboardButton(tabs[page]);
-                        return;
-                    }
-                    JournalSounds.Play(JournalSounds.Purchase);
+                    SetKeyboardButton(tabs[page]);
+                    return;
                 }
-                else
-                {
-                    perkPage.Discard();
-                    JournalBootstrap.RefreshPerkPoints();
-                }
-                SelectPage(index);
-                SetKeyboardButton(tabs[page]);
+                JournalSounds.Play(JournalSounds.Purchase);
             }
-            catch (ResetException)
+            else
             {
-                throw;
+                perkPage.Discard();
+                JournalBootstrap.RefreshPerkPoints();
             }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Resolving the perk purchase confirmation", error);
-                SetKeyboardButton(tabs[page]);
-            }
+            SelectPage(index);
+            SetKeyboardButton(tabs[page]);
         }
 
         private void DismissPerkConfirmation()
@@ -2099,9 +1947,8 @@ namespace Arcana
                 float rise = i == page ? SelectedTabRise : 0f;
                 Rect area = placements[tabs[i]];
                 Place(tabs[i], area.TopLeft.x, TabTop - rise, area.Width, TabHeight + rise);
-                tabs[i].ShadeColor = i == page ? SelectedTabColor : UnselectedTabColor;
-                tabs[i].Invalidate();
             }
+            tabFaces.Show(page);
             bool twoNotch = page == JournalPages.Perks;
             cancel.Visible = twoNotch;
             if (frames != null)
@@ -2152,24 +1999,8 @@ namespace Arcana
             {
                 return;
             }
-            try
-            {
-                overviewPage.Refresh(OverviewData.Read(new OverviewContext(identity, occult, selection,
-                    header == null ? null : header.PowerField, perkPage, grimoirePage)));
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                if (!overviewReported)
-                {
-                    overviewReported = true;
-                    JournalBootstrap.ReportOnce("Refreshing the Overview", error);
-                }
-                overviewPage.Refresh(null);
-            }
+            overviewPage.Refresh(OverviewData.Read(new OverviewContext(identity, occult, selection,
+                header == null ? null : header.PowerField, perkPage, grimoirePage)));
         }
 
         private void OnWindowShutdown(WindowBase sender, UIEventArgs args)
@@ -2228,14 +2059,6 @@ namespace Arcana
                     }
                     JournalSounds.Play(bought ? JournalSounds.Purchase : JournalSounds.Close);
                 }
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Closing Supernatural Journal", error);
             }
             finally
             {
@@ -2409,27 +2232,9 @@ namespace Arcana
             }
             ended = true;
 
-            ResetException reset = null;
-            JournalAction[] steps = { RemoveHook, EndModal, Undim, Resume, RestoreFocus };
-            foreach (JournalAction step in steps)
-            {
-                try
-                {
-                    step();
-                }
-                catch (ResetException error)
-                {
-                    reset = error;
-                }
-                catch (Exception error)
-                {
-                    JournalBootstrap.ReportOnce("Ending the Supernatural Journal modal state", error);
-                }
-            }
-            if (reset != null)
-            {
-                throw reset;
-            }
+            // Every step has to run, or the game stays paused or dimmed.
+            foreach (Sims3.UI.Function step in new Sims3.UI.Function[] { RemoveHook, EndModal, Undim, Resume, RestoreFocus })
+                JournalBootstrap.TryRun(step);
         }
 
         private void RemoveHook()
@@ -2509,18 +2314,7 @@ namespace Arcana
 
         internal static void Play(string sound)
         {
-            try
-            {
-                Audio.StartSound(sound);
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Playing the interface sound " + sound, error);
-            }
+            Audio.StartSound(sound);
         }
     }
 }

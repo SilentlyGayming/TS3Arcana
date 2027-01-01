@@ -82,6 +82,7 @@ namespace Arcana
         internal float RisingTide;
         internal float Coven;
         internal float Enchantment;
+        internal float Fortune;
         internal float Limit;
         internal float Ceiling;
         internal float Total;
@@ -99,7 +100,7 @@ namespace Arcana
 
     internal struct PowerRecovery
     {
-        internal static readonly PowerRecovery Baseline = new PowerRecovery(1f, 1f, 1f, 1f, 1f, 1f);
+        internal static readonly PowerRecovery Baseline = new PowerRecovery(1f, 1f, 1f, 1f, 1f, 1f, 1f);
 
         internal readonly float Rank;
         internal readonly float Rest;
@@ -107,8 +108,9 @@ namespace Arcana
         internal readonly float Coven;
         internal readonly float Fizzle;
         internal readonly float Genie;
+        internal readonly float Fortune;
 
-        internal PowerRecovery(float rank, float rest, float hour, float coven, float fizzle, float genie)
+        internal PowerRecovery(float rank, float rest, float hour, float coven, float fizzle, float genie, float fortune)
         {
             Rank = rank;
             Rest = rest;
@@ -116,9 +118,10 @@ namespace Arcana
             Coven = coven;
             Fizzle = fizzle;
             Genie = genie;
+            Fortune = fortune;
         }
 
-        internal float Rate { get { return Rank * Rest * Hour * Coven * Fizzle * Genie; } }
+        internal float Rate { get { return Rank * Rest * Hour * Coven * Fizzle * Genie * Fortune; } }
     }
 
     internal struct SpellCostFactors
@@ -267,6 +270,8 @@ namespace Arcana
         internal bool LawOfTheLamp;
         internal FairyRules Fairy;
         internal float EnchantAccuracy, EnchantBacklash, EnchantRegeneration;
+        // The Mystic Matchmaker's fortunes: The Moon and The Magician.
+        internal float FortuneAccuracy, FortuneRegeneration;
         // Occultist's Bane: Arcana-managed magic is suppressed for this caster.
         internal bool Suppressed;
 
@@ -320,7 +325,7 @@ namespace Arcana
             float rankBonus = Suppressed ? 0f : Profile.RankRegeneration(Rank) * (1f + Math.Max(0f, EnchantRegeneration));
             float sleepBonus = asleep ? 1f + RestBonus(Rest) + NightsBonus(Nights) : 1f;
             float hourBonus = !asleep && witchingHour && WitchingHour ? 1f + WitchingHourRegen : 1f;
-            return new PowerRecovery(rankBonus, sleepBonus, hourBonus, InCoven ? 1f + CovenRegen : 1f, fizzled ? 0.80f : 1f, GenieRegeneration);
+            return new PowerRecovery(rankBonus, sleepBonus, hourBonus, InCoven ? 1f + CovenRegen : 1f, fizzled ? 0.80f : 1f, GenieRegeneration, 1f + FortuneRegeneration);
         }
 
         internal float GenieRegeneration
@@ -384,7 +389,8 @@ namespace Arcana
             float raw = result.Starting + result.RankBonus + tierBonus + result.Overreach + wand;
             raw += result.Mood + result.DarkArts + result.Needs + result.FinePrint;
             result.Enchantment = EnchantAccuracy;
-            raw += result.Ascendancy + curseOrRitual + result.RisingTide + result.Enchantment;
+            result.Fortune = FortuneAccuracy;
+            raw += result.Ascendancy + curseOrRitual + result.RisingTide + result.Enchantment + result.Fortune;
             float bounded = Math.Max(SpellAccuracy.Minimum, Math.Min(SpellAccuracy.Maximum, raw));
             float withCoven = InCoven && CovenEligible(spell) ? 100f - (100f - bounded) * (1f - CovenFailureReduction) : bounded;
             result.Coven = withCoven - bounded;
@@ -1355,7 +1361,7 @@ namespace Arcana
         internal static void Prepare()
         {
             SpellKnowledgeRegistration.Register();
-            JournalBootstrap.TryRun("Registering Genie Magic", GenieMagicRegistration.Register);
+            GenieMagicRegistration.Register();
             if (installed) { PrepareGenieAbilities(); return; }
             if (arcana.Count == 0)
             {
@@ -1366,11 +1372,7 @@ namespace Arcana
                 arcana.Add("CastPestilenceCurse", new TargetSpell.PestilenceCurse());
                 arcana.Add("CastHauntingCurse", new TargetSpell.HauntingCurse());
             }
-            if (simCastings.Count == 0) JournalBootstrap.TryRun("Preparing Sim spell castings", PrepareSimCastings);
-            foreach (TargetSpell.Definition definition in arcana.Values)
-            {
-                if (definition.Spell.Stock == null) throw new InvalidOperationException("Missing native casting descriptor.");
-            }
+            if (simCastings.Count == 0) PrepareSimCastings();
             PrepareWrappers();
         }
 
@@ -1411,54 +1413,29 @@ namespace Arcana
             FieldInfo apple = typeof(TraitFunctions.ConjureApple).GetField("Singleton", StaticFields);
             if (apple == null) throw new InvalidOperationException("Missing native Conjure Apple singleton.");
             originals.Add(new KeyValuePair<FieldInfo, InteractionDefinition>(apple, (InteractionDefinition)apple.GetValue(null)));
-            int wrapped = 0;
             foreach (KeyValuePair<FieldInfo, InteractionDefinition> original in originals)
             {
-                if (original.Value != null && original.Value.GetType().DeclaringType == original.Key.DeclaringType &&
-                    WrapSingleton(original.Key, original.Value)) wrapped++;
+                // Another mod's replacement is left alone.
+                if (original.Value != null && original.Value.GetType().DeclaringType == original.Key.DeclaringType)
+                    WrapSingleton(original.Key, original.Value);
             }
-            if (wrapped == 0) throw new InvalidOperationException("No native spell could be wrapped.");
             installed = true;
             PrepareGenieAbilities();
         }
 
         private static void PrepareGenieAbilities()
         {
-            JournalBootstrap.TryRun("Wrapping Genie abilities", delegate
-            {
-                foreach (KeyValuePair<FieldInfo, InteractionDefinition> ability in GenieAbilities.Singletons())
-                    if (!(ability.Value is GenieAbilityDefinition) && GenieAbilities.For(ability.Value) != null) WrapSingleton(ability.Key, ability.Value);
-            });
+            foreach (KeyValuePair<FieldInfo, InteractionDefinition> ability in GenieAbilities.Singletons())
+                if (!(ability.Value is GenieAbilityDefinition) && GenieAbilities.For(ability.Value) != null) WrapSingleton(ability.Key, ability.Value);
         }
 
-        private static bool WrapSingleton(FieldInfo singleton, InteractionDefinition native)
+        private static void WrapSingleton(FieldInfo singleton, InteractionDefinition native)
         {
-            try
-            {
-                InteractionDefinition wrapper = Wrap(native);
-                singleton.SetValue(null, wrapper);
-                originalsByField[singleton] = native;
-                installedByField[singleton] = wrapper;
-                wrappers[native.GetType()] = wrapper;
-                return true;
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                try
-                {
-                    singleton.SetValue(null, native);
-                }
-                catch (Exception)
-                {
-                }
-                wrappers.Remove(native.GetType());
-                JournalBootstrap.ReportOnce("Wrapping " + native.GetType().FullName, error);
-                return false;
-            }
+            InteractionDefinition wrapper = Wrap(native);
+            singleton.SetValue(null, wrapper);
+            originalsByField[singleton] = native;
+            installedByField[singleton] = wrapper;
+            wrappers[native.GetType()] = wrapper;
         }
 
         internal static InteractionDefinition Wrap(InteractionDefinition native)
@@ -1498,28 +1475,23 @@ namespace Arcana
         // Runs for every object in the town while it loads, so it creates nothing it doesn't need.
         private static void InstallForObject(GameObject target)
         {
-            try { FairyMenu.InstallObject(target); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Binding Fairy traps", error); }
-            try { EnchantObject.Install(target); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Adding enchanting", error); }
-            try { AlchemyAccess.Install(target); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Restricting alchemy", error); }
+            FairyMenu.InstallObject(target);
+            EnchantObject.Install(target);
+            AlchemyAccess.Install(target);
         }
 
         private static void InstallForSim(Sim sim)
         {
             Replace(sim.SoloInteractions);
             SpellKnowledge.EnsureStarting(sim);
-            if (MagicCasters.IsInnateCaster(sim)) JournalBootstrap.TryRun("Adding Genie Magic", delegate { MagicCasters.EnsureSkill(sim); });
-            JournalBootstrap.TryRun("Updating Magic Hands", delegate { MagicCasters.UpdateHands(sim); });
-            JournalBootstrap.TryRun("Adding Genie verbs", delegate { AddGenieVerbs(sim); });
-            JournalBootstrap.TryRun("Adding Fairy powers", delegate { FairyVerbs.Install(sim); });
-            JournalBootstrap.TryRun("Grouping Fairy actions", delegate { FairyMenu.Install(sim); });
-            JournalBootstrap.TryRun("Adding Homeward", delegate { EnchantedHomeward.Install(sim); });
-            JournalBootstrap.TryRun("Adding enchantment actions", delegate { EnchantmentNative.Install(sim); });
+            if (MagicCasters.IsInnateCaster(sim)) MagicCasters.EnsureSkill(sim);
+            MagicCasters.UpdateHands(sim);
+            AddGenieVerbs(sim);
+            FairyVerbs.Install(sim);
+            FairyMenu.Install(sim);
+            EnchantedHomeward.Install(sim);
+            EnchantmentNative.Install(sim);
+            sim.AddInteraction(Sims3.Gameplay.Objects.Arcana.TellFortune.Singleton, true);
             if (MagicCasters.IsCaster(sim) && sim.InteractionQueue != null)
             {
                 List<InteractionInstance> queued = new List<InteractionInstance>(sim.InteractionQueue.InteractionList);
@@ -2200,12 +2172,7 @@ namespace Arcana
         internal static void RaiseChanged(Sim actor)
         {
             Action<ulong> handler = Changed;
-            if (handler != null)
-            {
-                try { handler(actor.SimDescription.SimDescriptionId); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Refreshing learned magic in the Journal", error); }
-            }
+            if (handler != null) handler(actor.SimDescription.SimDescriptionId);
         }
 
         internal static void Notify(Sim actor, string key, params object[] args)
@@ -2374,7 +2341,10 @@ namespace Arcana
                     foreach (FairyAbility aura in FairyAbilityCatalog.All)
                         if (aura.Upkeep.Active) SetTimer(FairyAuras.TimerPrefix + aura.Id, incoming.Timer(FairyAuras.TimerPrefix + aura.Id));
                 if (!incoming.missingFairyTimers)
+                {
                     foreach (string key in EnchantmentTuning.TravelTimers) SetTimer(key, incoming.Timer(key));
+                    foreach (string key in MysticFortunes.TravelTimers) SetTimer(key, incoming.Timer(key));
+                }
                 if ((incoming.missingEnchantTravelFields & 1) == 0) enchantSlots = new List<string>(incoming.EnchantmentSlots);
                 if ((incoming.missingEnchantTravelFields & 2) == 0) enchantCarried = new List<string>(incoming.EnchantmentCarried);
                 if ((incoming.missingEnchantTravelFields & 4) == 0) enchantReleased = new List<string>(incoming.EnchantmentReleased);
@@ -2897,23 +2867,18 @@ namespace Arcana
         internal static void Install(AlchemyStation station)
         {
             if (station == null || station.HasBeenDestroyed) return;
-            try
+            bool open = false, study = false, research = false;
+            foreach (InteractionObjectPair pair in station.Interactions)
             {
-                bool open = false, study = false, research = false;
-                foreach (InteractionObjectPair pair in station.Interactions)
-                {
-                    if (pair.InteractionDefinition == null) continue;
-                    Type type = pair.InteractionDefinition.GetType();
-                    if (type == OpenGrimoire.Singleton.GetType()) open = true;
-                    else if (type == StudySpells.Singleton.GetType()) study = true;
-                    else if (type == ResearchEnchantments.Singleton.GetType()) research = true;
-                }
-                if (!open) station.AddInteraction(OpenGrimoire.Singleton, true);
-                if (!study) station.AddInteraction(StudySpells.Singleton, true);
-                if (!research) station.AddInteraction(ResearchEnchantments.Singleton, true);
+                if (pair.InteractionDefinition == null) continue;
+                Type type = pair.InteractionDefinition.GetType();
+                if (type == OpenGrimoire.Singleton.GetType()) open = true;
+                else if (type == StudySpells.Singleton.GetType()) study = true;
+                else if (type == ResearchEnchantments.Singleton.GetType()) research = true;
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Adding research to a Magic Table", error); }
+            if (!open) station.AddInteraction(OpenGrimoire.Singleton, true);
+            if (!study) station.AddInteraction(StudySpells.Singleton, true);
+            if (!research) station.AddInteraction(ResearchEnchantments.Singleton, true);
         }
     }
 

@@ -1,6 +1,7 @@
 """Load finalized TS3 CLIP and JAZZ resources. No animation conversion is done here."""
 import hashlib
 import json
+import struct
 from pathlib import Path
 from arcana_packaging import Key, fnv64
 
@@ -25,6 +26,14 @@ GRIMOIRE_KEYS.add(Key(JAZZ_TYPE, 0, fnv64('arcana_grandiosegrimoire')))
 
 CLOWN_KEYS = {Key(CLIP_TYPE, GROUP, fnv64('a_arcana_tragicClown_%s_x' % name) & 0x7FFFFFFFFFFFFFFF)
     for name in ('cry', 'cryShort', 'weep', 'sigh', 'spellFadeIn', 'spellFadeOut')}
+
+
+# The tarot reading: x turns the cards, y is read for, and the card in x's hand has a clip beside each of x's.
+TAROT_PARTS = ('shuffle', 'reveal', 'revealBad', 'putAway', 'putAwayBad', 'shuffleSelf', 'study', 'studyBad', 'putAwaySelf', 'putAwaySelfBad')
+TAROT_CLIPS = ['a_arcana_tarot_%s_x' % part for part in TAROT_PARTS] + ['a2o_arcana_tarot_%s_arcanaTarotCard' % part for part in TAROT_PARTS]
+TAROT_CLIPS += ['a_arcana_tarot_%s_y' % part for part in ('watch', 'see', 'seeBad', 'back', 'backBad')]
+MYSTIC_KEYS = {Key(CLIP_TYPE, GROUP, fnv64(name) & 0x7FFFFFFFFFFFFFFF) for name in TAROT_CLIPS}
+MYSTIC_KEYS.add(Key(JAZZ_TYPE, 0, fnv64('arcana_tarot_reading')))
 
 
 def load_resources(folder, expected_keys):
@@ -61,8 +70,18 @@ def grimoire_animation_resources():
     return load_resources(ASSETS / 'Grimoire', GRIMOIRE_KEYS)
 
 
+def mystic_animation_resources():
+    resources = load_resources(ASSETS / 'Mystic', MYSTIC_KEYS)
+    graph = next(data for key, data in resources if key.type == JAZZ_TYPE)
+    # Every clip is played by the graph, by the key it is packaged under.
+    for key, _ in resources:
+        if key.type == CLIP_TYPE and graph.count(struct.pack('<QII', key.instance, key.type, key.group)) != 1:
+            raise ValueError('Tarot graph does not play clip ' + str(key))
+    return resources
+
+
 def check_no_overrides(resources):
-    allowed = FAIRY_KEYS | ENCHANTMENT_KEYS | CLOWN_KEYS | GRIMOIRE_KEYS
+    allowed = FAIRY_KEYS | ENCHANTMENT_KEYS | CLOWN_KEYS | GRIMOIRE_KEYS | MYSTIC_KEYS
     extra = [key for key, _ in resources if key.type == CLIP_TYPE and key not in allowed]
     if extra:
         raise ValueError('Package would override EA animation clips: ' + ', '.join(map(str, extra)))

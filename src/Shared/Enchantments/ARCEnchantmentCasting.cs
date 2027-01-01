@@ -144,9 +144,7 @@ namespace Arcana
             if (!Has(target.Interactions, definition)) target.AddInteraction(definition, true);
             if (target.ItemComp != null && !Has(target.ItemComp.InteractionsInventory, definition))
             {
-                try { target.AddInventoryInteraction(definition); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Adding enchantment inventory interaction", error); }
+                target.AddInventoryInteraction(definition);
             }
         }
 
@@ -162,39 +160,11 @@ namespace Arcana
 
         protected override bool Run()
         {
-            bool result = false;
-            ResetException reset = null;
-            try
-            {
-                // Normal recovery is allowed to animate; reset recovery must not yield.
-                try { result = RunCast(); }
-                catch (ResetException) { throw; }
-                catch (Exception error)
-                {
-                    JournalBootstrap.Report("Enchanting object", error);
-                }
-                ReleasePresentation();
-                ReturnStaged(!Interrupted);
-                FinishInteraction();
-            }
-            catch (ResetException error) { reset = error; }
-            catch (Exception error) { JournalBootstrap.Report("Finishing enchantment interaction", error); }
-            finally
-            {
-                TryCleanup(ReleasePresentation, ref reset);
-                TryCleanup(delegate { ReturnStaged(false); }, ref reset);
-                TryCleanup(FinishInteraction, ref reset);
-                if (reset != null) throw reset;
-            }
+            bool result = RunCast();
+            ReleasePresentation();
+            ReturnStaged(!Interrupted);
+            FinishInteraction();
             return result || castSucceeded;
-        }
-
-        private delegate void CleanupStep();
-        private static void TryCleanup(CleanupStep step, ref ResetException reset)
-        {
-            try { step(); }
-            catch (ResetException error) { if (reset == null) reset = error; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Cleaning up enchantment interaction", error); }
         }
 
         private void FinishInteraction()
@@ -350,9 +320,7 @@ namespace Arcana
                 committed = castSucceeded = true;
                 reservation.Consume();
                 reservation.Restore();
-                try { EnchantmentRuntime.FinishCast(record, Target, ended, staging == null); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.Report("Refreshing committed enchantment", error); }
+                EnchantmentRuntime.FinishCast(record, Target, ended, staging == null);
                 FairyPower.PinNative(Actor);
                 if (quote.FullReserve) FairyMoodlets.Give(Actor, FairyMoodlets.Exhaustion, CastingRules.ExhaustionDays * 24f * 60f);
                 JournalBootstrap.RefreshMeter();
@@ -393,13 +361,17 @@ namespace Arcana
         public override void Cleanup()
         {
             cleanupStarted = true;
-            ResetException reset = null;
-            TryCleanup(ReleasePresentation, ref reset);
-            TryCleanup(delegate { ReturnStaged(false); }, ref reset);
-            try { base.Cleanup(); }
-            catch (ResetException error) { if (reset == null) reset = error; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Cleaning up native enchantment interaction", error); }
-            if (reset != null) throw reset;
+            // A reset skips the end of Run. The staged item goes back without another animation.
+            try { ReleasePresentation(); }
+            finally
+            {
+                try { ReturnStaged(false); }
+                finally
+                {
+                    try { FinishInteraction(); }
+                    finally { base.Cleanup(); }
+                }
+            }
         }
 
         public sealed class Definition : InteractionDefinition<Sim, GameObject, EnchantObject>, IHasTraitIcon, IHasMenuPathIcon
@@ -555,18 +527,14 @@ namespace Arcana
             if (!Valid) return;
             SustainedHand(GatherEffect);
 
-            try { castingSoundHandle = Audio.StartSound(CastingSound, actor.Position); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Enchant casting sound", error); }
+            castingSoundHandle = Audio.StartSound(CastingSound, actor.Position);
         }
         private void StopCastingSound()
         {
             uint handle = castingSoundHandle;
             castingSoundHandle = 0u;
             if (handle == 0u) return;
-            try { Audio.StopSound(handle); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Stopping enchant casting sound", error); }
+            Audio.StopSound(handle);
         }
         private void OnPulse(StateMachineClient sender, IEvent evt)
         {
@@ -587,84 +555,50 @@ namespace Arcana
             if (!success)
             {
                 SustainedHand(FailureEffect);
-                Sound(FailureSound);
+                Audio.StartSound(FailureSound);
                 return;
             }
             if (adult)
             {
                 if (fairy) SustainedHand(FairyReleaseEffect);
-                else Hand(GatherEffect, Sim.FXJoints.LeftHand);
+                else VisualEffect.FireOneShotEffect(GatherEffect, actor, Sim.FXJoints.LeftHand, VisualEffect.TransitionType.SoftTransition);
             }
             if (!target.InInventory)
             {
-                try
+                VisualEffect fx = VisualEffect.Create(fairy ? FairyTargetEffect : WitchTargetEffect);
+                if (fx != null)
                 {
-                    VisualEffect fx = VisualEffect.Create(fairy ? FairyTargetEffect : WitchTargetEffect);
-                    if (fx != null)
-                    {
-                        try
-                        {
-                            fx.SetPosAndOrient(target.Position, Vector3.UnitX, Vector3.UnitZ);
-                            if (fx.Start()) { owned.Add(fx); fx = null; }
-                        }
-                        finally { if (fx != null) fx.Dispose(); }
-                    }
+                    fx.SetPosAndOrient(target.Position, Vector3.UnitX, Vector3.UnitZ);
+                    fx.Start();
+                    owned.Add(fx);
                 }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Enchant target effect", error); }
             }
-            if (adult) Sound(SuccessSound); // Child graph already plays this sound.
+            if (adult) Audio.StartSound(SuccessSound); // Child graph already plays this sound.
         }
 
-        private void Hand(string effect, Slot hand)
-        {
-            try { VisualEffect.FireOneShotEffect(effect, actor, hand, VisualEffect.TransitionType.SoftTransition); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Enchant hand effect", error); }
-        }
         // Keep native dust and failure effects until the graph exits, then stop them explicitly.
         private void SustainedHand(string effect)
         {
-            try
-            {
-                VisualEffect fx = VisualEffect.Create(effect);
-                if (fx == null) return;
-                try
-                {
-                    if (fx.ParentTo(actor, Sim.FXJoints.LeftHand) && fx.Start())
-                    { owned.Add(fx); fx = null; }
-                }
-                finally { if (fx != null) fx.Dispose(); }
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Enchant release effect", error); }
-        }
-        private void Sound(string sound)
-        {
-            try { Audio.StartSound(sound); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Enchant sound", error); }
+            VisualEffect fx = VisualEffect.Create(effect);
+            if (fx == null) return;
+            fx.ParentTo(actor, Sim.FXJoints.LeftHand);
+            fx.Start();
+            owned.Add(fx);
         }
         public void Dispose()
         {
             if (disposed) return;
             disposed = true; release = null;
-            try
-            {
-                try { StopCastingSound(); }
-                finally { motion.Dispose(); }
-            }
+            StopCastingSound();
+            try { motion.Dispose(); }
             finally
             {
-                ResetException reset = null;
                 foreach (VisualEffect fx in owned)
                 {
-                    try { try { fx.Stop(VisualEffect.TransitionType.SoftTransition); } finally { fx.Dispose(); } }
-                    catch (ResetException error) { if (reset == null) reset = error; }
-                    catch (Exception error) { JournalBootstrap.ReportOnce("Cleaning enchant effect", error); }
+                    fx.Stop(VisualEffect.TransitionType.SoftTransition);
+                    fx.Dispose();
                 }
                 owned.Clear();
-                if (reset != null) throw reset;
             }
         }
     }
@@ -717,61 +651,28 @@ namespace Arcana
 
         private void RestoreOne(GameObject item)
         {
-            if (!Detached(item))
-            {
-                if (item != null && !item.HasBeenDestroyed && !item.InInventory && !item.InWorld && item.Parent == null)
-                    JournalBootstrap.Report("Returning enchantment material", new InvalidOperationException("Partial native removal left an inventory parent; refusing unsafe duplicate insertion."));
-                return;
-            }
-            if (!SameWorld || actor == null || actor.HasBeenDestroyed || actor.Inventory != inventory)
-            {
-                JournalBootstrap.Report("Returning enchantment material", new InvalidOperationException("Original world or inventory no longer available; refusing cross-world insertion."));
-                return;
-            }
+            if (!Detached(item) || !SameWorld || actor == null || actor.HasBeenDestroyed || actor.Inventory != inventory) return;
             if (SafeToReturn(actor, item)) inventory.ForceAdd(item);
 
             if (SameWorld && Detached(item)) GlobalFunctions.PlaceAtGoodLocation(item, new World.FindGoodLocationParams(actor.Position), false);
-            if (Detached(item))
-                JournalBootstrap.Report("Returning enchantment material", new InvalidOperationException("Native inventory and world restoration failed."));
         }
 
         internal void Restore()
         {
-            ResetException reset = null;
-            foreach (GameObject item in attempted)
-            {
-                try { RestoreOne(item); }
-                catch (ResetException error) { if (reset == null) reset = error; }
-                catch (Exception error) { JournalBootstrap.Report("Returning enchantment material", error); }
-            }
+            // One item that cannot go back must not strand the others outside the world.
+            foreach (GameObject item in attempted) JournalBootstrap.TryRun(delegate { RestoreOne(item); });
             attempted.Clear();
-            if (reset != null) throw reset;
         }
 
         internal void Consume()
         {
-            // Destroy each reserved item independently; restore only surviving detached items after
-            // failure.
-            ResetException reset = null;
-            // An accepted Destroy request leaves rollback ownership before the native object
-            // disappears.
             for (int i = attempted.Count - 1; i >= 0; i--)
             {
                 GameObject item = attempted[i];
-                try
-                {
-                    if (SameWorld && Detached(item))
-                    {
-                        item.Destroy();
-                        attempted.RemoveAt(i);
-                    }
-                    else if (item != null && !item.HasBeenDestroyed)
-                        JournalBootstrap.Report("Consuming committed enchantment material", new InvalidOperationException("A reserved object changed context after commit; refusing unsafe destruction."));
-                }
-                catch (ResetException error) { if (reset == null) reset = error; }
-                catch (Exception error) { JournalBootstrap.Report("Consuming committed enchantment material", error); }
+                if (!SameWorld || !Detached(item)) continue;
+                item.Destroy();
+                attempted.RemoveAt(i);
             }
-            if (reset != null) throw reset;
         }
     }
 
@@ -835,12 +736,6 @@ namespace Arcana
                 graph.RequestState(true, "x", "Animate");
                 graph.RequestState(true, "x", "Enter");
                 return swipeReached;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Playing enchant object handling", error);
-                return false;
             }
             finally { if (graph != null) graph.Dispose(); }
         }
@@ -1044,8 +939,6 @@ namespace Arcana
                     CarrySystem.PutInSimInventory(actor);
                 }
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Picking up enchanted inventory object", error); }
             finally
             {
                 try { if (!Returned) RestoreDirectly(); }
@@ -1065,55 +958,33 @@ namespace Arcana
                 || target.UseCount > (target.IsActorUsingMe(actor) ? 1 : 0)) return;
             if (emergencyAttempted) return;
             emergencyAttempted = true;
-            try
+            // Release only this item's interrupted carry graph, leaving any other held object alone.
+            if (recoveringCarry && actor.CarryStateMachine != null &&
+                (actor.GetObjectInRightHand() == target || actor.GetObjectInRightHand() == null))
             {
-                // Release only this item's interrupted carry graph, leaving any other held object
-                // alone.
-                if (recoveringCarry && actor.CarryStateMachine != null &&
-                    (actor.GetObjectInRightHand() == target || actor.GetObjectInRightHand() == null))
-                {
-                    StateMachineClient graph = actor.CarryStateMachine;
-                    actor.CarryStateMachine = null;
-                    try { graph.Dispose(); }
-                    catch (ResetException) { throw; }
-                    catch (Exception error) { JournalBootstrap.ReportOnce("Releasing interrupted carry graph", error); }
-                }
-                if (target.Parent == actor) target.UnParent();
-                target.SetHiddenFlags(HiddenFlags.Nothing);
-                if (nativeCarry) Sims3.SimIFace.Objects.EnableDropShadow(target.ObjectId, true);
-                if (target.IsActorUsingMe(actor)) target.RemoveFromUseList(actor);
-                // TryToAdd handles removing the object from the scene. Never destroy
-                // or spawn a replacement if inventory insertion fails.
-                bool restored = EnchantMaterialReservation.SafeToReturn(actor, target) && actor.Inventory.TryToAdd(target);
-                target.SetOpacity(1f, 0f);
-                if (!restored)
-                {
-                    if (!target.InWorld || !placed || recoveringCarry)
-                    {
-                        if (spot != Vector3.Invalid && World.TestObjectPlacement(target.ObjectId, TestObjectPlacementBooleans.IgnoreDiscouragementFootprints, spot, actor.ForwardVector))
-                        {
-                            target.SetPosition(spot); target.SetForward(actor.ForwardVector); target.AddToWorld();
-                        }
-                        else GlobalFunctions.PlaceAtGoodLocation(target, new World.FindGoodLocationParams(actor.Position), false);
-                    }
-                    if (target.InWorld) target.FadeIn(false);
-                    JournalBootstrap.Report("Returning enchanted inventory object", new InvalidOperationException("Inventory refused original object; attempted safe world placement."));
-                }
+                StateMachineClient graph = actor.CarryStateMachine;
+                actor.CarryStateMachine = null;
+                graph.Dispose();
             }
-            catch (ResetException) { throw; }
-            catch (Exception error)
+            if (target.Parent == actor) target.UnParent();
+            target.SetHiddenFlags(HiddenFlags.Nothing);
+            if (nativeCarry) Sims3.SimIFace.Objects.EnableDropShadow(target.ObjectId, true);
+            if (target.IsActorUsingMe(actor)) target.RemoveFromUseList(actor);
+            // TryToAdd handles removing the object from the scene. Never destroy
+            // or spawn a replacement if inventory insertion fails.
+            bool restored = EnchantMaterialReservation.SafeToReturn(actor, target) && actor.Inventory.TryToAdd(target);
+            target.SetOpacity(1f, 0f);
+            if (!restored)
             {
-                JournalBootstrap.ReportOnce("Restoring enchanted inventory object", error);
-                if (Live && !target.InInventory && !target.InWorld && target.Parent == null)
+                if (!target.InWorld || !placed || recoveringCarry)
                 {
-                    try
+                    if (spot != Vector3.Invalid && World.TestObjectPlacement(target.ObjectId, TestObjectPlacementBooleans.IgnoreDiscouragementFootprints, spot, actor.ForwardVector))
                     {
-                        if (EnchantMaterialReservation.SafeToReturn(actor, target)) actor.Inventory.ForceAdd(target);
-                        else GlobalFunctions.PlaceAtGoodLocation(target, new World.FindGoodLocationParams(actor.Position), false);
+                        target.SetPosition(spot); target.SetForward(actor.ForwardVector); target.AddToWorld();
                     }
-                    catch (ResetException) { throw; }
-                    catch (Exception fallback) { JournalBootstrap.ReportOnce("Fallback placement of enchanted inventory object", fallback); }
+                    else GlobalFunctions.PlaceAtGoodLocation(target, new World.FindGoodLocationParams(actor.Position), false);
                 }
+                if (target.InWorld) target.FadeIn(false);
             }
         }
     }

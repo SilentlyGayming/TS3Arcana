@@ -1072,7 +1072,7 @@
       "Arcana.Enchantment.inventory_head_turner.Effect": "Improves attraction and the success of romantic interactions.",
 
       "Arcana.Enchantment.inventory_hex_proof.Name": "Hex-Proof",
-      "Arcana.Enchantment.inventory_hex_proof.Description": "An unpleasant spell needn't spoil the day. This charm shields its carrier from curses, magical pranks and other harmful magic. How disappointing for the neighbors!",
+      "Arcana.Enchantment.inventory_hex_proof.Description": "An unpleasant spell needn't spoil the day. This charm shields its carrier from curses, magical pranks and other harmful magic.",
       "Arcana.Enchantment.inventory_hex_proof.Effect": "Gives a 75% chance to resist each harmful spell, curse or trick aimed at the owner. Helpful magic is never blocked.",
       "Arcana.Enchant.HexProof.Resisted": "{0}'s [Hex-Proof|Arcana.Enchantment.inventory_hex_proof.Name] charm turned the harmful magic aside!",
 
@@ -1109,7 +1109,7 @@
       "Arcana.Enchantment.inventory_picture_of_health.Effect": "Gives a 25% chance to resist each exposure to sickness or seasonal allergies.",
 
       "Arcana.Enchantment.inventory_quick_study.Name": "Quick Study",
-      "Arcana.Enchantment.inventory_quick_study.Description": "Some lessons just seem to click. With this charm close by, its carrier picks up every skill a little faster. Homework remains regrettably necessary.",
+      "Arcana.Enchantment.inventory_quick_study.Description": "Some lessons just seem to click. With this charm close by, its carrier picks up every skill a little faster.",
       "Arcana.Enchantment.inventory_quick_study.Effect": "Increases the speed of learning all skills.",
 
       "Arcana.Enchantment.inventory_second_chance.Name": "Second Chance",
@@ -1150,7 +1150,7 @@
 
   "## Moodlets": {
     "## Fairies": {
-      "Arcana.Fairy.Fizzle.Description": "Those sparkles didn't quite go as planned! Even fairies have their off days.",
+      "Arcana.Fairy.Fizzle.Description": "A few sparks, a little dust... and nothing.",
 
       "Arcana.Fairy.Moodlet.BottledDelight.Name": "Bottled Delight",
       "Arcana.Fairy.Moodlet.BottledDelight.Description": "A sip of bottled happiness. Sweet!",
@@ -1250,7 +1250,7 @@
     },
 
     "## Genies": {
-      "Arcana.Genie.Fizzle.Description": "Even genies can't work miracles every time!",
+      "Arcana.Genie.Fizzle.Description": "All that smoke and nothing to show for it.",
 
       "Arcana.Genie.WishBuff.BadName.Name": "Infamous",
       "Arcana.Genie.WishBuff.BadName.Description": "This is not the kind of fame anyone wishes for. Sims around town are whispering, and none of it is flattering.",
@@ -1273,6 +1273,8 @@
       "Arcana.Genie.WishBuff.BlessingProtection.Name": "[Blessing of Protection|Arcana.Genie.Blessing.Protection.Name]",
       "Arcana.Genie.WishBuff.BlessingProtection.Description": "Hexes and curses just don't seem to stick like they used to. Somebody up there must be looking out for this Sim... or somebody in a lamp, anyway.",
 
+      "Arcana.SlowNeeds.Name": "Unhurried Needs",
+      "Arcana.SlowNeeds.Description": "A touch of magic keeps needs from dropping so quickly.",
       "Arcana.Genie.WishBuff.BlessingVitality.Name": "[Blessing of Vitality|Arcana.Genie.Blessing.Vitality.Name]",
       "Arcana.Genie.WishBuff.BlessingVitality.Description": "Every muscle feels limber and strong! Workouts are easier, and hunger and fatigue are having a hard time keeping up.",
 
@@ -1339,7 +1341,7 @@
     },
 
     "## Witches": {
-      "Arcana.Witch.Fizzle.Description": "That spell sputtered out in a puff of smoke! Better luck next time.",
+      "Arcana.Witch.Fizzle.Description": "Was the wand supposed to make that noise?",
 
       "Arcana.Witch.Fizzle.Name": "Magical Fizzle"
     }
@@ -1700,6 +1702,10 @@
     "## Cheat": {
       "Arcana.Cheat.FreeEnchanting.Help": "FreeEnchanting [on/off] - Toggle free enchanting for all Fairies in the current world. No ingredients or Magical Power are required. Recipe unlocks, accuracy and object limits still apply.",
 
+      "Arcana.Cheat.Lamp.Help": "SendMysticLamp - Send the Mystic Matchmaker to leave a Dusty Old Lamp by your household's front door. Ignores the daily chance, the milestones and the limit of one lamp for each household.",
+      "Arcana.Cheat.Lamp.Sent": "The Mystic Matchmaker is on her way with a Dusty Old Lamp. Close the console and unpause.",
+      "Arcana.Cheat.Lamp.Unavailable": "The Mystic Matchmaker can't bring a lamp right now. Use SendMysticLamp in Live Mode, in your home world, while she isn't already visiting.",
+
       "Arcana.Cheat.SelectWitch": "Select a Witch, Fairy or Genie in Live Mode, then enter unlockallspells.",
       "Arcana.Cheat.CannotSave": "The spells could not be learned. Please try again.",
 
@@ -1758,6 +1764,8 @@
       "Arcana.Common.WithQualifier": "{0} ({1})",
       "Arcana.Common.Yes": "Yes",
 
+      "Arcana.Common.Time.Day": "1 day",
+      "Arcana.Common.Time.Days": "{0} days",
       "Arcana.Common.Time.Hour": "1 hour",
       "Arcana.Common.Time.Hours": "{0} hours",
       "Arcana.Common.Time.Minute": "1 minute",
@@ -1811,6 +1819,211 @@
       "Arcana.Visitors.Clown.FirstName": "Tragic",
       "Arcana.Visitors.Clown.LastName": "Clown",
       "Arcana.Visitors.Clown.Sob": "Sob"
+    }
+  },
+
+  "## Mystic": {
+    "## Visit": {
+      "Arcana.Mystic.FirstName": "Mystic",
+      "Arcana.Mystic.LastName": "Matchmaker",
+      "Arcana.Mystic.Service": "Mystic Matchmaker",
+      "Arcana.Mystic.Menu": "Mystic Matchmaker...",
+
+      "Arcana.Mystic.Called": "I will be over shortly then. Your future is rapidly approaching.",
+      "Arcana.Mystic.Arrived": "I can sense you are looking for something a little out of the ordinary. I may have what you're looking for, if that's what you wish.",
+      "Arcana.Mystic.Leaving": "I'd better be going. You know my number.",
+      "Arcana.Mystic.Traveling": "I'm on my way!",
+      "Arcana.Mystic.HeadingHome": "I've just packed up. Call me back in a bit.",
+      "Arcana.Mystic.AlreadyVisiting": "I'm already here. Put the phone down and come say hello!",
+      "Arcana.Mystic.VisitingElsewhere": "I'm with a customer. Call back a little later.",
+      "Arcana.Mystic.Unavailable": "I couldn't get to your house. Is there another way in?",
+
+      "Arcana.Mystic.NoMoney": "The spirits work for free. The Mystic Matchmaker does not. This Sim needs more Simoleons.",
+      "Arcana.Mystic.OnHerWay": "The Mystic Matchmaker is on the move.",
+      "Arcana.Mystic.WalkIn": "Visit Household",
+      "Arcana.Mystic.WalkOut": "Leave"
+    },
+
+    "## Shop": {
+      "Arcana.Mystic.Shop.Interaction": "Buy Magical Goods...",
+      "Arcana.Mystic.Shop.Title": "Mystic Matchmaker's Wares",
+      "Arcana.Mystic.Shop.Selling": "Sell Magical Goods",
+      "Arcana.Mystic.Shop.SoldOut": "Sold out! Check back later.",
+      "Arcana.Mystic.Shop.FamilyInventory": "Your household items are waiting in the family inventory. Open Buy Mode to place them.",
+      "Arcana.Mystic.Shop.Enchanted": "{0} ({1})",
+      "Arcana.Mystic.Shop.EnchantedDetails": "Enchantment: {0}\nDuration: {1}\n\n{2}",
+      "Arcana.Mystic.Shop.EnchantedPermanent": "Enchantment: {0}\n\n{1}"
+    },
+
+    "## BlindDate": {
+      "Arcana.Mystic.Date.Interaction": "Ask for a Blind Date...",
+      "Arcana.Mystic.Date.Arranging": "Arrange Blind Date",
+      "Arcana.Mystic.Date.Title": "Ask for a Blind Date",
+      "Arcana.Mystic.Date.Prompt": "How much is love worth to you? A larger fee finds a better match, but no fee can promise a good date.",
+      "Arcana.Mystic.Date.Either": "Either",
+      "Arcana.Mystic.Date.Male": "Male",
+      "Arcana.Mystic.Date.Female": "Female",
+
+      "Arcana.Mystic.Date.Arrived": "Meet {0}. The stars had plenty to say about the two of you, but I'll let you find out for yourselves. Have fun!",
+      "Arcana.Mystic.Date.Nobody": "The stars are drawing a blank. Nobody suitable is free right now, so keep your Simoleons and ask me again later.",
+      "Arcana.Mystic.Date.OnTheWay": "I know just the one, and they said yes. They're getting ready and will walk over shortly, so stay close to home.",
+      "Arcana.Mystic.Date.Missed": "Your blind date found nobody free to meet them, so I called it off. You have your Simoleons back.",
+      "Arcana.Mystic.Date.Pending": "The Mystic Matchmaker is already arranging a blind date.",
+      "Arcana.Mystic.Date.Taken": "This Sim is already in a relationship.",
+      "Arcana.Mystic.Date.Busy": "Someone in this household is already on a date or out with a group."
+    },
+
+    "## Fortunes": {
+      "Arcana.Tarot.Name": "Tarot Deck",
+      "Arcana.Tarot.Description": "Twenty-two cards, slightly worn, and rather sure of themselves. Read your own fortune or somebody else's, as long as nobody has asked the cards too recently.",
+      "Arcana.Tarot.ReadOwn": "Read My Fortune",
+      "Arcana.Tarot.ReadFor": "Read Fortune For...",
+      "Arcana.Tarot.Nobody": "Nobody here is ready for a reading.",
+
+      "Arcana.Mystic.Fortune.Interaction": "Ask for a Fortune Reading ({0})",
+      "Arcana.Mystic.Fortune.Reading": "Read Fortune",
+      "Arcana.Mystic.Fortune.Cooldown": "Fate has already been foretold, try again in {0}!",
+      "Arcana.Mystic.Fortune.Told": "{0}\n\n{1}",
+
+      "Arcana.Mystic.Fortune.Fool.Name": "The Fool",
+      "Arcana.Mystic.Fortune.Fool.Description": "Leap first. Somebody else can do the looking.",
+      "Arcana.Mystic.Fortune.Fool.1": "I see a cliff, a small dog and a very cheerful face. You'll be fine. The dog looks worried.",
+      "Arcana.Mystic.Fortune.Fool.2": "A new path is opening. It isn't on any map, and I did check.",
+      "Arcana.Mystic.Fortune.Fool.3": "Go on, make a fool of yourself. Today it won't sting a bit.",
+
+      "Arcana.Mystic.Fortune.HighPriestess.Name": "The High Priestess",
+      "Arcana.Mystic.Fortune.HighPriestess.Description": "The mysteries keep explaining themselves. It would be rude not to take notes.",
+      "Arcana.Mystic.Fortune.HighPriestess.1": "She sits between two pillars and she knows something. Practice your craft and she may tell you.",
+      "Arcana.Mystic.Fortune.HighPriestess.2": "There's a secret waiting in your next potion or spell. Try not to spill it.",
+      "Arcana.Mystic.Fortune.HighPriestess.3": "You already know more than you think. A little practice will remind you.",
+
+      "Arcana.Mystic.Fortune.Empress.Name": "The Empress",
+      "Arcana.Mystic.Fortune.Empress.Description": "Everything is in bloom, and the nursery could be next.",
+      "Arcana.Mystic.Fortune.Empress.1": "I see a cradle. Wait, two cradles. I'd rather not keep counting.",
+      "Arcana.Mystic.Fortune.Empress.2": "Your garden is about to grow. I'm not talking about tomatoes.",
+      "Arcana.Mystic.Fortune.Empress.3": "The house will be fuller before long. I would start thinking about names.",
+
+      "Arcana.Mystic.Fortune.Emperor.Name": "The Emperor",
+      "Arcana.Mystic.Fortune.Emperor.Description": "There's an office with my name on it. Well, the sign is on order.",
+      "Arcana.Mystic.Fortune.Emperor.1": "There's a throne in your future. It has wheels and it goes up and down.",
+      "Arcana.Mystic.Fortune.Emperor.2": "Your boss will say your name today, and nobody will be in trouble.",
+      "Arcana.Mystic.Fortune.Emperor.3": "Sit up straight and answer your messages. Someone important is watching.",
+
+      "Arcana.Mystic.Fortune.Chariot.Name": "The Chariot",
+      "Arcana.Mystic.Fortune.Chariot.Description": "My legs would like to keep going. I'm mostly along for the ride.",
+      "Arcana.Mystic.Fortune.Chariot.1": "You're moving fast and there isn't much in your way. Do stretch first.",
+      "Arcana.Mystic.Fortune.Chariot.2": "Victory belongs to whoever does another lap. That's you, I'm afraid.",
+      "Arcana.Mystic.Fortune.Chariot.3": "Nothing will slow you down today. The hills will certainly try.",
+
+      "Arcana.Mystic.Fortune.Strength.Name": "Strength",
+      "Arcana.Mystic.Fortune.Strength.Description": "Ghosts, burglars, things under the bed. Let them try.",
+      "Arcana.Mystic.Fortune.Strength.1": "There's a lion in the crystal, and it's doing as it's told.",
+      "Arcana.Mystic.Fortune.Strength.2": "If somebody picks a fight with you today, I'd feel a little sorry for them.",
+      "Arcana.Mystic.Fortune.Strength.3": "Whatever goes bump in the night had better not bump into you.",
+
+      "Arcana.Mystic.Fortune.Hermit.Name": "The Hermit",
+      "Arcana.Mystic.Fortune.Hermit.Description": "It's quiet, nobody has called, and it's wonderful.",
+      "Arcana.Mystic.Fortune.Hermit.1": "A lantern, a hill and no neighbors for miles. You look delighted.",
+      "Arcana.Mystic.Fortune.Hermit.2": "Keep your own company for a while. You're better at it than most.",
+      "Arcana.Mystic.Fortune.Hermit.3": "The telephone will ring. You won't have to answer it.",
+
+      "Arcana.Mystic.Fortune.Justice.Name": "Justice",
+      "Arcana.Mystic.Fortune.Justice.Description": "Kind words count for more today. So do the other kind.",
+      "Arcana.Mystic.Fortune.Justice.1": "The scales are out. Be nice, because they're very accurate.",
+      "Arcana.Mystic.Fortune.Justice.2": "You'll get back what you give, with interest. I'd choose it carefully.",
+      "Arcana.Mystic.Fortune.Justice.3": "A compliment will go further than usual. An insult will go further still.",
+
+      "Arcana.Mystic.Fortune.HangedMan.Name": "The Hanged Man",
+      "Arcana.Mystic.Fortune.HangedMan.Description": "Everything is taking longer today. The view from down here isn't bad, though.",
+      "Arcana.Mystic.Fortune.HangedMan.1": "You're hanging by one foot. You don't seem to be in any hurry.",
+      "Arcana.Mystic.Fortune.HangedMan.2": "Put the big plans away until tomorrow. Today isn't going anywhere.",
+      "Arcana.Mystic.Fortune.HangedMan.3": "Sometimes the thing to do is wait. It's dull, but the cards are quite firm about it.",
+
+      "Arcana.Mystic.Fortune.Temperance.Name": "Temperance",
+      "Arcana.Mystic.Fortune.Temperance.Description": "Bad moods don't stay long today. They must have somewhere else to be.",
+      "Arcana.Mystic.Fortune.Temperance.1": "Water, poured from cup to cup without a drop spilled. Keep a towel handy all the same.",
+      "Arcana.Mystic.Fortune.Temperance.2": "Something will upset you, and you'll be over it by lunch.",
+      "Arcana.Mystic.Fortune.Temperance.3": "A little of this, a little of that. It works for tempers as well as soup.",
+
+      "Arcana.Mystic.Fortune.Devil.Name": "The Devil",
+      "Arcana.Mystic.Fortune.Devil.Description": "It's a bad idea. I've had it three times since breakfast.",
+      "Arcana.Mystic.Fortune.Devil.1": "Someone charming and completely wrong for you is on the way. You won't listen, will you?",
+      "Arcana.Mystic.Fortune.Devil.2": "You'll have the last word today. You may wish you'd kept it.",
+      "Arcana.Mystic.Fortune.Devil.3": "Temptation will knock. It already knows you're home.",
+
+      "Arcana.Mystic.Fortune.Star.Name": "The Star",
+      "Arcana.Mystic.Fortune.Star.Description": "Wishes feel closer than usual. Somebody up there must be taking requests.",
+      "Arcana.Mystic.Fortune.Star.1": "One of your wishes is about to come true, and it's bringing something extra.",
+      "Arcana.Mystic.Fortune.Star.2": "Look up tonight. One of those is yours.",
+      "Arcana.Mystic.Fortune.Star.3": "Make your wishes count today. The stars are feeling generous, and that never lasts.",
+
+      "Arcana.Mystic.Fortune.Judgement.Name": "Judgement",
+      "Arcana.Mystic.Fortune.Judgement.Description": "It's never too late to say sorry. It's just a bit awkward.",
+      "Arcana.Mystic.Fortune.Judgement.1": "I hear a trumpet. Either somebody is ready to forgive you or the neighbors have a new hobby.",
+      "Arcana.Mystic.Fortune.Judgement.2": "There's someone you ought to call. You thought of them just now, didn't you?",
+      "Arcana.Mystic.Fortune.Judgement.3": "An old quarrel is tired of itself. Say you're sorry and see what happens.",
+
+      "Arcana.Mystic.Fortune.World.Name": "The World",
+      "Arcana.Mystic.Fortune.World.Description": "Work, friends, that book I never finished. It's all coming together.",
+      "Arcana.Mystic.Fortune.World.1": "I see the whole world, and for once it's facing your way.",
+      "Arcana.Mystic.Fortune.World.2": "Everything you touch goes well today. Do touch something useful.",
+      "Arcana.Mystic.Fortune.World.3": "You've come full circle. Enjoy the view before it all starts over.",
+
+      "Arcana.Mystic.Fortune.Lovers.Name": "The Lovers",
+      "Arcana.Mystic.Fortune.Lovers.Description": "Romance is written in the stars. All that's left is to say hello.",
+      "Arcana.Mystic.Fortune.Lovers.1": "I see two hearts drawing closer. One of them is yours. The other could use a little encouragement.",
+      "Arcana.Mystic.Fortune.Lovers.2": "Someone is about to find you very charming. Try to act surprised.",
+      "Arcana.Mystic.Fortune.Lovers.3": "Love is on its way. It may stop to ask for directions, so do wave.",
+
+      "Arcana.Mystic.Fortune.Hierophant.Name": "The Hierophant",
+      "Arcana.Mystic.Fortune.Hierophant.Description": "Everything makes a little more sense today. Even the footnotes.",
+      "Arcana.Mystic.Fortune.Hierophant.1": "I see a page turning. What you study now will stay with you.",
+      "Arcana.Mystic.Fortune.Hierophant.2": "Your mind is an open book, and today somebody is filling in the blanks.",
+      "Arcana.Mystic.Fortune.Hierophant.3": "The answer you've been looking for is closer than you think. Have you tried the index?",
+
+      "Arcana.Mystic.Fortune.WheelOfFortune.Name": "Wheel of Fortune",
+      "Arcana.Mystic.Fortune.WheelOfFortune.Description": "What goes around comes around, and today it's coming around with presents.",
+      "Arcana.Mystic.Fortune.WheelOfFortune.1": "The wheel turns in your favor. Do hold on. It doesn't come with a seat belt.",
+      "Arcana.Mystic.Fortune.WheelOfFortune.2": "Fortune is smiling at you. It's a little unsettling, but I'd smile back.",
+      "Arcana.Mystic.Fortune.WheelOfFortune.3": "I see a lucky turn. If you've been putting something off, today is the day.",
+
+      "Arcana.Mystic.Fortune.Tower.Name": "The Tower",
+      "Arcana.Mystic.Fortune.Tower.Description": "Everything that can go wrong is currently forming an orderly line.",
+      "Arcana.Mystic.Fortune.Tower.1": "I see cracks in the stone. Nothing you can't rebuild, but I would stay clear of the plumbing.",
+      "Arcana.Mystic.Fortune.Tower.2": "Oh. Oh dear. Perhaps don't repair any electronics today.",
+      "Arcana.Mystic.Fortune.Tower.3": "What stands tall will wobble. It will pass, as towers and bad days do.",
+
+      "Arcana.Mystic.Fortune.Magician.Name": "The Magician",
+      "Arcana.Mystic.Fortune.Magician.Description": "Magic is coming back to me faster than I can spend it.",
+      "Arcana.Mystic.Fortune.Magician.1": "As above, so below. The power you spend will hurry home to you.",
+      "Arcana.Mystic.Fortune.Magician.2": "I see a hand raised to the heavens. It's yours, and it's positively crackling.",
+      "Arcana.Mystic.Fortune.Magician.3": "Your magic runs deep today. Draw from it as often as you like.",
+
+      "Arcana.Mystic.Fortune.Death.Name": "Death",
+      "Arcana.Mystic.Fortune.Death.Description": "They say it isn't always literal. They never say it never is.",
+      "Arcana.Mystic.Fortune.Death.1": "I see an ending. A journey, perhaps, or a friendship. Strange... the crystal won't show me what comes next.",
+      "Arcana.Mystic.Fortune.Death.2": "A door is closing. I can't see who is closing it, only that he's rather tall.",
+      "Arcana.Mystic.Fortune.Death.3": "Something is coming to its end. No, don't ask me what. I'd sleep better not knowing, and so would you.",
+
+      "Arcana.Mystic.Fortune.Sun.Name": "The Sun",
+      "Arcana.Mystic.Fortune.Sun.Description": "It's a beautiful day, and nothing seems quite so urgent.",
+      "Arcana.Mystic.Fortune.Sun.1": "I see warmth, laughter and a very good breakfast. Go and enjoy it.",
+      "Arcana.Mystic.Fortune.Sun.2": "Nothing but clear skies. I looked twice, because that hardly ever happens.",
+      "Arcana.Mystic.Fortune.Sun.3": "The day ahead is bright, and you'll have energy to spare for all of it.",
+
+      "Arcana.Mystic.Fortune.Moon.Name": "The Moon",
+      "Arcana.Mystic.Fortune.Moon.Description": "My spells are finding their mark, even the ones I'm not sure about.",
+      "Arcana.Mystic.Fortune.Moon.1": "The moon lights the hidden path. Your magic will know the way.",
+      "Arcana.Mystic.Fortune.Moon.2": "Trust what you feel when you cast, not what you see. Your aim will be true.",
+      "Arcana.Mystic.Fortune.Moon.3": "The veil is thin tonight. Speak your spells clearly. They're listening."
+    },
+
+    "## LovePotion": {
+      "Arcana.Mystic.LovePotion.Name": "Love Potion No. 8.5",
+      "Arcana.Mystic.LovePotion.Description": "For six hours, your Sim will turn more heads and have better luck flirting. Breath mints sold separately.",
+
+      "Arcana.Mystic.Irresistible.Name": "Irresistible",
+      "Arcana.Mystic.Irresistible.Description": "Getting a second look is nice. Getting a third is even better."
     }
   }
 }

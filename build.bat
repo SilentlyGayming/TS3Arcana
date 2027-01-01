@@ -9,7 +9,7 @@ if errorlevel 1 (
 )
 set "ARCANA_PROJECT_OPEN=1"
 
-for %%S in (Build Animations Localization UI Objects Resources Dependencies Packaging) do (
+for %%S in (Build Animations Localization UI Objects Resources Dependencies Packaging Mystic) do (
     if not exist "build\scripts\Arcana - %%S.py" goto :missing_builder
 )
 

@@ -1,0 +1,26 @@
+[
+  {
+    "part": "Dress",
+    "file": "ArcanaMysticDress.dbpf.bin",
+    "adult": "72A1727329504BB8",
+    "sha256": "6739125dda41504bfc8b1ef6dd483de7e861ac02716d38ec18e717a643262fbc"
+  },
+  {
+    "part": "Hair",
+    "file": "ArcanaMysticHair.dbpf.bin",
+    "adult": "DD8D0C36D1E61535",
+    "sha256": "a66d41a12c5b9f75d9474853cbd9e33d0845ee5f2ca55037291d2d0ec538f4e3"
+  },
+  {
+    "part": "Shoes",
+    "file": "ArcanaMysticShoes.dbpf.bin",
+    "adult": "F1862DA26F2CFCD1",
+    "sha256": "231c5b9d9ea8504f0daae1fc1fe096ddb24b481cc99f2bee1912b13e24a66636"
+  },
+  {
+    "part": "Jewelry",
+    "file": "ArcanaMysticJewelry.dbpf.bin",
+    "adult": "0198FB597C66E131",
+    "sha256": "91008e5da81469bd641441a5ac602c8838d49f772dbda7c781bbf23f9779a41a"
+  }
+]

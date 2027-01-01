@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from arcana_packaging import S3SA, index, read
 
 # Native API metadata and contracts
-PUBLIC, NESTED_PUBLIC, METHOD_PUBLIC = 1, 2, 6
+NESTED_PUBLIC, METHOD_PUBLIC = 2, 6
 CLR_V2 = b"v2.0.50727"
 
 

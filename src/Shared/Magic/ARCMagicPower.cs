@@ -227,6 +227,7 @@ namespace Arcana
             AddPercentModifier(lines, JournalText.Get("Arcana.Genie.DelicateCasting.Name"), accuracy.FinePrint);
             AddPercentModifier(lines, JournalText.Get("Arcana.Genie.Perk.RisingTide.Name"), accuracy.RisingTide);
             AddPercentModifier(lines, JournalText.Get("Arcana.Journal.Overview.Accuracy.Enchantments"), accuracy.Enchantment);
+            AddPercentModifier(lines, JournalText.Get("Arcana.Mystic.Fortune.Moon.Name"), accuracy.Fortune);
             AddCategory(lines, JournalText.Get("Arcana.Journal.Overview.Accuracy.Spells"), accuracy.Total);
             AddCategoryModifiers(lines, accuracy, rules.SpecialtyAccuracyBonus(currentRank), rules);
             int tier = rules.HighestTier;
@@ -517,18 +518,7 @@ namespace Arcana
 
         private static void OnWandDrain()
         {
-            try
-            {
-                Charge(CurrentTaskSim());
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Applying a fixed spell cost", error);
-            }
+            Charge(CurrentTaskSim());
         }
 
         private static Sim CurrentTaskSim()

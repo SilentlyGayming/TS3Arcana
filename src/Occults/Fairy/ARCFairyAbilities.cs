@@ -421,8 +421,6 @@ namespace Arcana
                     if (scope != null) scope.Dispose();
                     if (aura && !committed && Actor != null && !Actor.HasBeenDestroyed) FairyAuras.Stop(Actor, ability);
                 }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Cleaning up a Fairy aura cast", error); }
                 finally
                 {
                     Running = null;
@@ -1282,17 +1280,9 @@ namespace Arcana
             VisualEffect fx = VisualEffect.Create(Target.SimDescription.TeenOrAbove
                 ? "ep5UnicornBlessBlackSparklesToAdult" : "ep5UnicornBlessBlackSparklesToChild");
             if (fx == null) return;
-            try
-            {
-                if (!fx.ParentTo(Actor, Sim.FXJoints.RightHand)) return;
-                fx.SetTargetObjectAndSlotOrBone(Target, Sim.FXJoints.Head, false);
-                if (!fx.Start(VisualEffect.TransitionType.SoftTransition, false)) return;
-                fx.SetAutoDestroy(true);
-                fx = null;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Elfshot release effect", error); }
-            finally { if (fx != null) fx.Dispose(); }
+            fx.ParentTo(Actor, Sim.FXJoints.RightHand);
+            fx.SetTargetObjectAndSlotOrBone(Target, Sim.FXJoints.Head, false);
+            fx.SubmitOneShotEffect(VisualEffect.TransitionType.SoftTransition);
         }
         private void OnImpact(StateMachineClient sender, IEvent evt) { Apply(); }
         private void Apply()
@@ -1304,18 +1294,7 @@ namespace Arcana
             if (EnchantmentEffects.Resists(Actor, Target, this) || !FairyMoodlets.Give(Target, ElfshotIllness.Id, ElfshotIllness.Hours * 60f)) return;
             committed = true;
             FairyPowerGate.Commit(Actor, PowerId, quote);
-            VisualEffect fx = VisualEffect.Create("ep7WandSpellPestilenceHit_main");
-            if (fx != null)
-            {
-                try
-                {
-                    if (fx.ParentTo(Target, Sim.FXJoints.Pelvis) && fx.Start(VisualEffect.TransitionType.SoftTransition, false))
-                    { fx.SetAutoDestroy(true); fx = null; }
-                }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Elfshot impact effect", error); }
-                finally { if (fx != null) fx.Dispose(); }
-            }
+            VisualEffect.FireOneShotEffect("ep7WandSpellPestilenceHit_main", Target, Sim.FXJoints.Pelvis, VisualEffect.TransitionType.SoftTransition);
             Target.PlayReaction(ReactionTypes.HeadPain, ReactionSpeed.Immediate);
         }
         private void Release()

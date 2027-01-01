@@ -52,6 +52,8 @@ namespace Arcana
             get { return CasterProfile.Genie.Capacity(CastingRules.RankForSkill(SkillLevel)) * GeniePerks.CapacityFactor(SkillOwner); }
         }
 
+        public override float ComputeSkillGainMod() { return base.ComputeSkillGainMod() + MysticFortunes.GenieLearning(SkillOwner); }
+
         internal bool DelicateCasting
         {
             get { return delicateCasting; }
@@ -152,6 +154,7 @@ namespace Arcana
             {
                 GenieMagicRegistration.Register();
                 sim.SkillManager.AddElement(GenieMagicSkill.GenieGuid);
+                WishState.Wake();
                 skill = sim.SkillManager.GetElement(GenieMagicSkill.GenieGuid) as GenieMagicSkill;
             }
             return skill;
@@ -183,24 +186,19 @@ namespace Arcana
         internal static void RegenerateAll(float minutes, Sim[] sims)
         {
             bool changed = false;
-            GenieRain.Tick();
+            GenieRain.Install(Sims3.Gameplay.Objects.Environment.WeatherStone.Instance);
             foreach (Sim sim in sims)
             {
                 if (sim == null || sim.HasBeenDestroyed || sim.SimDescription == null || sim.SimDescription.IsDead) continue;
                 CasterKind kind;
                 if (!MagicCasters.TryKind(sim, out kind) || kind != CasterKind.Genie) continue;
-                try
-                {
-                    RefillNativePoints(sim);
-                    GenieMagicSkill skill = Read(sim.SimDescription, false);
-                    if (skill == null) continue;
-                    float before = skill.Power;
-                    if (before >= skill.RecoveryLimit) continue;
-                    skill.ChangePower(RegenerationPerHour * Recovery(sim).Rate * minutes / 60f);
-                    if (skill.Power != before) changed = true;
-                }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.Report("Genie power upkeep", error); }
+                RefillNativePoints(sim);
+                GenieMagicSkill skill = Read(sim.SimDescription, false);
+                if (skill == null) continue;
+                float before = skill.Power;
+                if (before >= skill.RecoveryLimit) continue;
+                skill.ChangePower(RegenerationPerHour * Recovery(sim).Rate * minutes / 60f);
+                if (skill.Power != before) changed = true;
             }
             if (changed) JournalBootstrap.RefreshMeter();
         }
@@ -285,9 +283,6 @@ namespace Arcana
             float relationship = 0.2f * Math.Max(-100f, Math.Min(100f, liking));
             return Math.Max(40f, Math.Min(MaximumAccuracy, 70f + relationship + moodBonus));
         }
-
-        internal static bool Concealed(WishKind kind)
-        { return kind == WishKind.Love || kind == WishKind.Happiness || kind == WishKind.CheatDeath; }
 
         internal static bool RequiredSuccess(WishMode mode)
         { return mode == WishMode.Own || mode == WishMode.Guaranteed; }
@@ -645,6 +640,7 @@ namespace Arcana
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Journal.Overview.Accuracy.Rank"), (rules.Profile.RankRegeneration(rules.Rank) - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Journal.Overview.Regeneration.Enchantments"),
                 (rules.Suppressed ? rules.EnchantRegeneration : Math.Max(0f, rules.EnchantRegeneration)) * 100f);
+            CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Mystic.Fortune.Magician.Name"), (recovery.Fortune - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Genie.Perk.AThousandAndOneNights.Name"), (recovery.Rest - 1f) * 100f);
             CasterAttributes.AddPercentModifier(lines, JournalText.Get("Arcana.Genie.Perk.RisingTide.Name"),
                 (rules.RisingTide ? Math.Max(0, Math.Min(rules.Tide, CastingRules.RisingTideMostStacks)) : 0) * CastingRules.RisingTidePerStack * 100f);

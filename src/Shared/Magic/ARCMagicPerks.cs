@@ -1262,8 +1262,6 @@ namespace Arcana
             {
                 record.SetTier(PerkRecord.LegacyAbroadKey, 1);
                 migrated = true;
-                JournalBootstrap.Report("Migrating old travelling " + occult + " perks",
-                    new InvalidOperationException("This world has a pre-migration perk ledger. Other worlds may contain different purchases; original legacy records are retained."));
             }
             if (legacy || migrated)
             {
@@ -1303,13 +1301,8 @@ namespace Arcana
             Invalidate();
             foreach (ulong id in new List<ulong>(table().Keys))
             {
-                try
-                {
-                    SimDescription sim = SimDescription.Find(id);
-                    if (sim != null) ReadCommitted(sim);
-                }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Migrating " + occult + " perks for " + id, error); }
+                SimDescription sim = SimDescription.Find(id);
+                if (sim != null) ReadCommitted(sim);
             }
         }
 
@@ -1335,12 +1328,7 @@ namespace Arcana
             Household household = Household.ActiveHousehold;
             if (household == null) return;
             foreach (SimDescription sim in household.AllSimDescriptions)
-                foreach (PerkLedger ledger in ledgers)
-                {
-                    try { ledger.SeedLocal(sim); }
-                    catch (ResetException) { throw; }
-                    catch (Exception error) { JournalBootstrap.ReportOnce("Seeding " + ledger.occult + " perk snapshot", error); }
-                }
+                foreach (PerkLedger ledger in ledgers) ledger.SeedLocal(sim);
         }
 
         internal PerkRecord ClaimMilestones(SimDescription sim, long xpMilli, long[] thresholds)

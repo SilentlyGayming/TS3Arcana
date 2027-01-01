@@ -103,11 +103,6 @@ namespace Arcana
             return change != 0f && Math.Abs(ClampLiking(before + change) - now) < 0.01f;
         }
 
-        internal static float Harmonized(float before, float change)
-        {
-            return ClampLiking(before + change * (change > 0f ? HarmonyGain : HarmonyLoss));
-        }
-
         internal static readonly string[] Names = { "Fortune", "Vitality", "Inspiration", "Harmony", "Protection" };
 
         internal static float CostFor(CastingRules rules)
@@ -164,8 +159,6 @@ namespace Arcana
     internal static class GenieBlessings
     {
         internal const string UnlockPerk = "HeartsDesire";
-        private static readonly CommodityKind[] Needs =
-            { CommodityKind.Hunger, CommodityKind.Bladder, CommodityKind.Energy, CommodityKind.Social, CommodityKind.Fun, CommodityKind.Hygiene };
         private static readonly Origin[] SocialOrigins =
         {
             Origin.FromSocialization, Origin.FromFight, Origin.FromFightInPublic, Origin.FromLosingFight, Origin.FromRejectedWooHooOffHome,
@@ -188,8 +181,6 @@ namespace Arcana
             internal BuffInstance Luck;
             internal long LuckEnds;
             internal readonly List<PendingBuff> Pending = new List<PendingBuff>();
-            internal readonly Dictionary<Motive, KeyValuePair<MotiveTuning, MotiveTuning>> Tunings =
-                new Dictionary<Motive, KeyValuePair<MotiveTuning, MotiveTuning>>();
         }
 
         private sealed class PendingBuff
@@ -222,9 +213,7 @@ namespace Arcana
             buffs = EventTracker.AddListener(EventTypeId.kGotBuff, OnBuff);
             painting = EventTracker.AddListener(EventTypeId.kStartedPainting, OnPainting);
             HeartsDesireLedger.Migrate();
-            try { FightBlessing.Install(); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Installing the Blessing of Vitality fight bonus", error); }
+            FightOdds.Install();
         }
 
         internal static void Stop()
@@ -232,11 +221,10 @@ namespace Arcana
             MagicLifecycle.RemoveListener(ref paid);
             MagicLifecycle.RemoveListener(ref buffs);
             MagicLifecycle.RemoveListener(ref painting);
-            FightBlessing.Remove();
+            FightOdds.Remove();
             HarmonyBlessing.Remove();
             foreach (Effects effects in active.Values)
             {
-                RestoreTunings(effects);
                 Disarm(effects, WishState.Read(effects.Owner, false));
             }
             active.Clear();
@@ -246,6 +234,11 @@ namespace Arcana
         {
             WishRecord record = sim == null ? null : WishState.Read(sim.SimDescription, false);
             return record != null && BlessingRules.Survivor(record.Blessings(), SimClock.CurrentTicks) == (int)kind;
+        }
+
+        internal static float MinutesLeft(Sim sim, Blessing kind)
+        {
+            return Has(sim, kind) ? SimClock.ConvertFromTicks(WishState.Read(sim.SimDescription, false).Blessings()[(int)kind] - SimClock.CurrentTicks, TimeUnit.Minutes) : 0f;
         }
 
         internal static bool CanReceive(Sim actor, Sim target)
@@ -312,9 +305,7 @@ namespace Arcana
         private static void Revert(Sim target, WishRecord record, long[] previous)
         {
             Array.Copy(previous, record.Blessings(), previous.Length);
-            try { Update(target, record); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Reverting a Genie Blessing", error); }
+            Update(target, record);
         }
 
         private static DesireOutcome Outcome(WishRecord record, ulong genie, Blessing kind, long now)
@@ -404,17 +395,8 @@ namespace Arcana
             ApplyLearning(sim, effects, record, vitality, inspiration);
             ApplyVitality(sim, effects, vitality);
             ApplyCreativeSpeed(sim, effects, record, inspiration);
-            try
-            {
-                if (inspiration) MealBlessing.Season(sim);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying the Blessing of Inspiration to a meal", error); }
-            if (!any)
-            {
-                RestoreTunings(effects);
-                active.Remove(id);
-            }
+            if (inspiration) MealBlessing.Season(sim);
+            if (!any) active.Remove(id);
         }
 
         private static bool SyncMoodlet(Sim sim, BuffNames id, long remaining)
@@ -494,18 +476,16 @@ namespace Arcana
             if (sim.Motives == null) return;
             if (!vitality)
             {
-                RestoreTunings(effects);
+                if (!float.IsNaN(effects.LastFatigue)) MotiveDecay.Sync(sim);
                 effects.LastFatigue = float.NaN;
                 return;
             }
-            foreach (CommodityKind need in Needs) Scale(sim.Motives.GetMotive(need), effects, BlessingRules.NeedDecay);
-            Motive fatigue = sim.Motives.GetMotive(CommodityKind.Fatigue);
-            Scale(fatigue, effects, BlessingRules.FatigueRecovery);
-            if (fatigue == null) return;
+            MotiveDecay.Sync(sim);
             float value = sim.Motives.GetValue(CommodityKind.Fatigue);
-            if (!float.IsNaN(effects.LastFatigue) && value > effects.LastFatigue)
+            // Exercise lowers this motive. The Fatigued moodlet drops it to the bottom by itself.
+            if (value < effects.LastFatigue && !sim.BuffManager.HasElement(BuffNames.Fatigued))
             {
-                sim.Motives.ChangeValue(CommodityKind.Fatigue, -(value - effects.LastFatigue) * BlessingRules.FatigueBuildup);
+                sim.Motives.ChangeValue(CommodityKind.Fatigue, (effects.LastFatigue - value) * BlessingRules.FatigueBuildup);
                 value = sim.Motives.GetValue(CommodityKind.Fatigue);
             }
             effects.LastFatigue = value;
@@ -549,25 +529,6 @@ namespace Arcana
             record.AdviceLent = false;
         }
 
-        private static void Scale(Motive motive, Effects effects, float factor)
-        {
-            if (motive == null || motive.Tuning == null) return;
-            KeyValuePair<MotiveTuning, MotiveTuning> current;
-            if (effects.Tunings.TryGetValue(motive, out current) && motive.Tuning == current.Value) return;
-            MotiveTuning original = motive.Tuning;
-            MotiveTuning scaled = MotiveDecay.Scaled(original, factor);
-            if (scaled == null) return;
-            motive.Tuning = scaled;
-            effects.Tunings[motive] = new KeyValuePair<MotiveTuning, MotiveTuning>(original, scaled);
-        }
-
-        private static void RestoreTunings(Effects effects)
-        {
-            foreach (KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>> pair in effects.Tunings)
-                if (pair.Key.Tuning == pair.Value.Value) pair.Key.Tuning = pair.Value.Key;
-            effects.Tunings.Clear();
-        }
-
         internal static float ResearchFactor(Sim sim)
         {
             return Has(sim, Blessing.Inspiration) ? 1f + BlessingRules.ResearchBonus : 1f;
@@ -592,53 +553,38 @@ namespace Arcana
 
         private static ListenerAction OnPaid(Event args)
         {
-            try
-            {
-                GotPaidEvent pay = args as GotPaidEvent;
-                Sim sim = args.Actor as Sim;
-                if (pay == null || sim == null || sim.Household == null || !BlessingRules.EarnedIncome(pay.TypeOfPay) || !Has(sim, Blessing.Fortune))
-                    return ListenerAction.Keep;
-                int bonus = BlessingRules.Bonus((int)pay.Amount);
-                if (bonus > 0) sim.Household.ModifyFamilyFunds(bonus);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying Blessing of Fortune", error); }
+            GotPaidEvent pay = args as GotPaidEvent;
+            Sim sim = args.Actor as Sim;
+            if (pay == null || sim == null || sim.Household == null || !BlessingRules.EarnedIncome(pay.TypeOfPay) || !Has(sim, Blessing.Fortune))
+                return ListenerAction.Keep;
+            int bonus = BlessingRules.Bonus((int)pay.Amount);
+            if (bonus > 0) sim.Household.ModifyFamilyFunds(bonus);
             return ListenerAction.Keep;
         }
 
         private static ListenerAction OnPainting(Event args)
         {
-            try
-            {
-                Sim sim = args.Actor as Sim;
-                EaselCanvas canvas = args.TargetObject as EaselCanvas;
-                if (canvas != null && Has(sim, Blessing.Inspiration)) PaintingBlessing.Improve(sim, canvas);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying the Blessing of Inspiration to a painting", error); }
+            Sim sim = args.Actor as Sim;
+            EaselCanvas canvas = args.TargetObject as EaselCanvas;
+            if (canvas != null && Has(sim, Blessing.Inspiration)) PaintingBlessing.Improve(sim, canvas);
             return ListenerAction.Keep;
         }
 
         private static ListenerAction OnBuff(Event args)
         {
-            try
-            {
-                Sim sim = args.Actor as Sim;
-                Effects effects;
-                if (sim == null || sim.SimDescription == null || !active.TryGetValue(sim.SimDescription.SimDescriptionId, out effects))
-                    return ListenerAction.Keep;
-                HasGuidEvent<BuffNames> added = args as HasGuidEvent<BuffNames>;
-                BuffInstance incoming = added == null ? null : added.HasGuidObject as BuffInstance;
-                if (incoming == null) return ListenerAction.Keep;
-                PendingBuff pending = new PendingBuff();
-                pending.Guid = incoming.Guid;
-                pending.Prior = sim.BuffManager.GetElement(incoming.Guid);
-                pending.Before = pending.Prior == null ? 0f : pending.Prior.TimeoutCount;
-                pending.Stamp = SimClock.CurrentTicks;
-                effects.Pending.Add(pending);
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying blessing moodlet durations", error); }
+            Sim sim = args.Actor as Sim;
+            Effects effects;
+            if (sim == null || sim.SimDescription == null || !active.TryGetValue(sim.SimDescription.SimDescriptionId, out effects))
+                return ListenerAction.Keep;
+            HasGuidEvent<BuffNames> added = args as HasGuidEvent<BuffNames>;
+            BuffInstance incoming = added == null ? null : added.HasGuidObject as BuffInstance;
+            if (incoming == null) return ListenerAction.Keep;
+            PendingBuff pending = new PendingBuff();
+            pending.Guid = incoming.Guid;
+            pending.Prior = sim.BuffManager.GetElement(incoming.Guid);
+            pending.Before = pending.Prior == null ? 0f : pending.Prior.TimeoutCount;
+            pending.Stamp = SimClock.CurrentTicks;
+            effects.Pending.Add(pending);
             return ListenerAction.Keep;
         }
 
@@ -1449,9 +1395,7 @@ namespace Arcana
         {
             foreach (LampRetreat retreat in Active.ToArray())
             {
-                try { retreat.Release(false); }
-                catch (ResetException) { throw; }
-                catch (System.Exception error) { JournalBootstrap.ReportOnce("Ending lamp rest", error); }
+                retreat.Release(false);
             }
         }
 
@@ -1861,12 +1805,6 @@ namespace Arcana
                 finally { StandardExit(); }
             }
             catch (ResetException) { resetting = true; throw; }
-            catch (Exception error)
-            {
-                if (!WishRules.Concealed(kind)) JournalBootstrap.Report("Granting Genie wish", error);
-                if (!committed) SpellKnowledge.Notify(Actor, "Arcana.Genie.Wishes.Unavailable");
-                return committed;
-            }
             finally
             {
                 try
@@ -2429,7 +2367,7 @@ namespace Arcana
 
         internal static bool HandingOver { get { return sHandoffs != null && sHandoffs.Count != 0; } }
 
-        internal static void Tick(Sim[] sims)
+        internal static void Tick()
         {
             if (!HandingOver) return;
             foreach (LampHandoff handoff in new List<LampHandoff>(sHandoffs))
@@ -2457,7 +2395,7 @@ namespace Arcana
                     lamp.mGenieDescription.OccultManager.GetOccultType(OccultTypes.Genie) as OccultGenie;
                 if (occult == null) continue;
                 Sim receiver = null;
-                foreach (Sim next in sims)
+                foreach (Sim next in Sims3.Gameplay.Queries.GetObjects<Sim>())
                 {
                     if (!CanReceiveLamp(next, handoff)) continue;
                     ulong id = next.SimDescription.SimDescriptionId;

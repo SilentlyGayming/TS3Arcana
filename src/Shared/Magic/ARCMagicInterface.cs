@@ -36,6 +36,11 @@ namespace Arcana
         internal const uint ChoiceFirstSortArrow = 0x53E00A14;
         internal const uint ChoiceFirstSortArrowDown = 0x53E00A18;
         internal const string PurchaseFlight = "SupernaturalExpandedPurchaseFlight_r1";
+        internal const string BlindDateFee = "ArcanaBlindDateFee_r2";
+        internal const uint BlindDateSlider = 0x53E00C02;
+        internal const uint BlindDateAmount = 0x53E00C03;
+        internal const uint BlindDatePrompt = 0x53E00C04;
+        internal const uint BlindDateFirstChoice = 0x53E00C05;
         internal const int RootExport = 1;
 
         internal const uint MagicBar = 0x0DFC29C0;
@@ -43,7 +48,6 @@ namespace Arcana
         internal const uint SimologyTraits = 0xEF98440A;
         internal const uint FamilyTree = 0xEF984410;
         internal const uint Celebrity = 0xEF984412;
-        internal const uint Zodiac = 0xEF984420;
         internal const uint CollectionOkay = 0x05EF6BD1;
 
         internal const uint Title = 0x53E00003;
@@ -57,13 +61,11 @@ namespace Arcana
         internal const uint FrameUpper = 0x53E00020;
         internal const uint FrameLowerLeft = 0x53E00022;
         internal const uint FrameFooter = 0x53E00024;
-        internal const uint HudGlyph = 0x53E0000B;
         internal const uint PerkPulse = 0x53E000ED;
         internal const uint FirstTab = 0x53E00010;
 
         internal const uint GrimoireFirstTab = 0x53E00180;
         internal const uint GrimoireFirstIcon = 0x53E00188;
-        internal const uint GrimoireFirstCaption = 0x53E00190;
         internal const uint GrimoireListPanel = 0x53E000D0;
         internal const uint GrimoireListBody = 0x53E000D1;
         internal const uint GrimoireListTitle = 0x53E000D2;
@@ -944,11 +946,12 @@ namespace Arcana
             if (String.IsNullOrEmpty(name)) return false;
             if (name == typeof(global::Sims3.Gameplay.Objects.Arcana.UnclaimGrimoire.Definition).FullName) return true;
             if (name.StartsWith("Sims3.Gameplay.", StringComparison.Ordinal))
-                return name.IndexOf("Fairy", StringComparison.OrdinalIgnoreCase) >= 0
+                return name.IndexOf("GenieLamp", StringComparison.Ordinal) < 0
+                    && (name.IndexOf("Fairy", StringComparison.OrdinalIgnoreCase) >= 0
                     || name.IndexOf("Genie", StringComparison.OrdinalIgnoreCase) >= 0
                     || name.IndexOf("+ICanFly+", StringComparison.Ordinal) >= 0
                     || name.IndexOf("ConjureApple", StringComparison.Ordinal) >= 0
-                    || name.IndexOf("MagicWand+", StringComparison.Ordinal) >= 0;
+                    || name.IndexOf("MagicWand+", StringComparison.Ordinal) >= 0);
             if (!name.StartsWith("Arcana.", StringComparison.Ordinal)) return false;
             foreach (string key in new string[] { "Fairy", "Genie", "WitchSimCast", "TargetSpell", "NativeSpellCast", "KnowledgeSpellDefinition",
                 "InnateAbilityDefinition", "StudySpells", "OpenGrimoire", "ResearchEnchantments", "LampRetreat", "GrantWish", "HeartsDesire", "DelicateCasting", "AbsorbEmotion",
@@ -1071,7 +1074,7 @@ namespace Arcana
                 }
             }
             catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Occult pie-menu presentation", error); }
+            catch (Exception error) { JournalBootstrap.Report(error); }
         }
 
         // Reuse the current position when rerunning native layout so Back navigation keeps its stack.
@@ -1092,6 +1095,7 @@ namespace Arcana
     internal sealed class OccultMeter : IDisposable
     {
         private readonly FairyNeedsHud fairyNeeds = new FairyNeedsHud();
+        private readonly OccultNeedColors needColors = new OccultNeedColors();
         private const string BarName = "mMagicMotiveBarWindow";
         private const string FillControlName = "mMagicMotiveSizeControlWin";
         private const string FillReferenceName = "mMagicMotiveSizeReferenceWin";
@@ -1100,6 +1104,8 @@ namespace Arcana
         private static readonly FieldInfo FillReferenceField = typeof(SimDisplay).GetField(FillReferenceName, NativeReflection.Instance);
         private static readonly Type MotivesPanelType = typeof(HudController).Assembly.GetType("Sims3.UI.Hud.MotivesPanel");
         private static readonly MethodInfo MotivesPanelInstance = NativeReflection.Getter(MotivesPanelType, "Instance", NativeReflection.Static);
+        private static readonly FieldInfo GenieFrame = MotivesPanelType == null ? null : MotivesPanelType.GetField("mScrollBorderOverlayGenie", NativeReflection.Instance);
+        private static readonly FieldInfo PlainFrame = MotivesPanelType == null ? null : MotivesPanelType.GetField("mScrollBorderOverlay", NativeReflection.Instance);
         private static readonly Dictionary<OccultTypes, UIImage> icons = new Dictionary<OccultTypes, UIImage>();
         private Window glyph;
         private ImageDrawable glyphImage;
@@ -1151,20 +1157,18 @@ namespace Arcana
             updating = true;
             try
             {
-                if (Connect() && notifying) Refresh();
-                try { fairyNeeds.Update(model); }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Updating Fairy needs HUD", error); }
+                Connect();
+                // The same queued HUD refresh runs after EA's own repaint, regardless of
+                // subscription order. Reuse it for both the meter and Need fills.
+                if (notifying) Refresh();
+                object panel = ReadMotivesPanel();
+                needColors.Update(panel, model);
+                UsePlainFrame(panel);
+                fairyNeeds.Update(model);
                 Update();
             }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Showing the occult meter", error);
-            }
+            catch (ResetException) { throw; }
+            catch (Exception error) { JournalBootstrap.Report(error); }
             finally { updating = false; }
         }
 
@@ -1173,7 +1177,7 @@ namespace Arcana
             IResponder responder = Responder.Instance;
             IHudModel current = responder == null ? null : responder.HudModel;
             bool modelChanged = model != current;
-            bool hudChanged = Track(ref nativeDisplay, current == null ? null : ReadSimDisplay())
+            bool hudChanged = Track(ref nativeDisplay, current == null ? null : NativeUi.GetSimDisplay())
                 | Track(ref nativeMotives, current == null ? null : ReadMotivesPanel());
             if (!modelChanged && !hudChanged)
             {
@@ -1222,19 +1226,21 @@ namespace Arcana
             return instance != null;
         }
 
-        private static object ReadSimDisplay()
+        // EA frames a Genie's Needs in pink. Every other life state gets the plain frame, so show that one instead.
+        private static void UsePlainFrame(object panel)
         {
-            try { return NativeUi.GetSimDisplay(); }
-            catch (ResetException) { throw; }
-            catch (Exception) { return null; }
+            if (panel == null || GenieFrame == null || PlainFrame == null) return;
+            WindowBase pink = NativeReflection.Field(GenieFrame, panel, "MotivesPanel.mScrollBorderOverlayGenie") as WindowBase;
+            WindowBase plain = NativeReflection.Field(PlainFrame, panel, "MotivesPanel.mScrollBorderOverlay") as WindowBase;
+            if (pink == null || plain == null || pink.Disposed || !pink.Visible) return;
+            pink.Visible = false;
+            plain.Visible = true;
         }
 
         private static object ReadMotivesPanel()
         {
             if (MotivesPanelInstance == null) return null;
-            try { return NativeReflection.Call(MotivesPanelInstance, null, null, "MotivesPanel.Instance"); }
-            catch (ResetException) { throw; }
-            catch (Exception) { return null; }
+            return NativeReflection.Call(MotivesPanelInstance, null, null, "MotivesPanel.Instance");
         }
 
         private void Update()
@@ -1320,35 +1326,24 @@ namespace Arcana
         {
             ResourceKey key;
             if (!OccultAssetData.TryGetIcon(type, out key)) return;
-            try
+            Window found = FindIcon(shown);
+            if (found == null)
             {
-                Window found = FindIcon(shown);
-                if (found == null)
-                {
-                    throw new InvalidOperationException("The HUD meter has no unique icon control.");
-                }
-                UIImage replacement = UIManager.LoadUIImage(key);
-                if (!NativeUi.HasImage(replacement))
-                {
-                    throw new InvalidOperationException("The embedded " + type + " HUD icon resource could not be loaded.");
-                }
-                glyph = found;
-                glyphImage = glyph.Drawable as ImageDrawable;
-                glyphIcon = glyph.Drawable as IconDrawable;
-                originalImage = ReadIcon(glyph);
-                originalIconShade = glyph.ShadeColor;
-                SetIcon(replacement);
-                glyph.ShadeColor = new Color(0xFFFFFFFF);
-                glyph.Invalidate();
+                throw new InvalidOperationException("The HUD meter has no unique icon control.");
             }
-            catch (ResetException)
+            UIImage replacement = UIManager.LoadUIImage(key);
+            if (!NativeUi.HasImage(replacement))
             {
-                throw;
+                throw new InvalidOperationException("The embedded " + type + " HUD icon resource could not be loaded.");
             }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Replacing the occult meter icon", error);
-            }
+            glyph = found;
+            glyphImage = glyph.Drawable as ImageDrawable;
+            glyphIcon = glyph.Drawable as IconDrawable;
+            originalImage = ReadIcon(glyph);
+            originalIconShade = glyph.ShadeColor;
+            SetIcon(replacement);
+            glyph.ShadeColor = new Color(0xFFFFFFFF);
+            glyph.Invalidate();
         }
 
         private static Window FindIcon(WindowBase parent)
@@ -1492,7 +1487,6 @@ namespace Arcana
         private void OnMotivesChanged(SimInfo info)
         {
             UpdateSafely(true);
-            if (poolShown) Refresh();
         }
 
         public void Dispose()
@@ -1500,9 +1494,10 @@ namespace Arcana
             disposed = true;
 
             Disconnect();
-            try
+            try { fairyNeeds.Dispose(); }
+            finally
             {
-                try { fairyNeeds.Dispose(); }
+                try { needColors.Dispose(); }
                 finally
                 {
                     try
@@ -1512,14 +1507,6 @@ namespace Arcana
                     }
                     finally { icons.Clear(); }
                 }
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Removing the occult meter", error);
             }
         }
     }
@@ -1541,4 +1528,148 @@ namespace Arcana
             return rules.Capacity <= 0f ? 0f : Math.Max(0f, Math.Min(1f, FairyPower.Get(sim, rules) / rules.Capacity));
         }
     }
+
+    // Tint only the displayed bars after native repaint; leave motive data and textures intact.
+    internal sealed class OccultNeedColors : IDisposable
+    {
+        private static readonly Type PanelType = typeof(HudController).Assembly.GetType("Sims3.UI.Hud.MotivesPanel");
+        private static readonly Type BarType = PanelType == null ? null : PanelType.GetNestedType("MotiveBar", BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo Bars = PanelType == null ? null : PanelType.GetField("mMotiveBars", NativeReflection.Instance);
+        private static readonly FieldInfo Foreground = BarType == null ? null : BarType.GetField("mForegroundFillWin", NativeReflection.Instance);
+        private static readonly FieldInfo NativeRanges = typeof(Sims3.Gameplay.Autonomy.Motive).GetField("kLHSMoodColorRanges", NativeReflection.Static);
+        private static readonly FieldInfo NativeGenieRanges = typeof(Sims3.Gameplay.Autonomy.Motive).GetField("kLHSGenieMoodColorRanges", NativeReflection.Static);
+
+        private const float MissingMotive = -1000f;
+        private readonly Dictionary<WindowBase, Color> natives = new Dictionary<WindowBase, Color>();
+        private readonly Dictionary<WindowBase, uint> painted = new Dictionary<WindowBase, uint>();
+
+        internal void Update(object panel, IHudModel model)
+        {
+            SimInfo info = model == null ? null : model.GetCurrentSimInfo();
+            if (panel == null || info == null || info.mMotives == null || Bars == null || Foreground == null) { Dispose(); return; }
+            Array bars = NativeReflection.Field(Bars, panel, "MotivesPanel.mMotiveBars") as Array;
+            if (bars == null) { Dispose(); return; }
+
+            ObjectGuid id;
+            OccultTypes type = OccultAssetData.Primary(SimIdentity.ReadOccults(model, out id));
+            uint accentArgb = OccultAssetData.Accent(type);
+            bool tintNeeds = id == info.mGuid && type != OccultTypes.None && accentArgb != 0u;
+            if (!tintNeeds && painted.Count == 0) return;
+            float hue, saturation, value;
+            ToHsv(new Color(accentArgb), out hue, out saturation, out value);
+            float topSaturation = 1f, topValue = 1f;
+            if (tintNeeds) NativeTop(info, out topSaturation, out topValue);
+            List<WindowBase> present = new List<WindowBase>();
+
+            for (int i = 0; i < bars.Length && i < info.mMotives.Length; i++)
+            {
+                object bar = bars.GetValue(i);
+                MotiveInfo motive = info.mMotives[i];
+                if (bar == null || motive == null || motive.mValue <= MissingMotive) continue;
+                WindowBase fill = NativeReflection.Field(Foreground, bar, "MotiveBar.mForegroundFillWin") as WindowBase;
+                if (fill == null || fill.Disposed) continue;
+
+                if (!tintNeeds)
+                {
+                    // A selection change can reuse the same bar windows before EA repaints.
+                    // Restore the new Sim's native color, not the prior occult's saved color.
+                    if (painted.ContainsKey(fill))
+                    {
+                        natives[fill] = motive.mFillColor;
+                        Restore(fill);
+                    }
+                    continue;
+                }
+
+                present.Add(fill);
+                // EA sets the urgency background and alpha independently. Preserve both, and
+                // scale native fill depth against the selected native color range.
+                float nativeHue, nativeSaturation, nativeValue;
+                ToHsv(motive.mFillColor, out nativeHue, out nativeSaturation, out nativeValue);
+                uint tint = FromHsv(hue, Math.Min(1f, nativeSaturation * saturation / topSaturation),
+                    Math.Min(1f, nativeValue * value / topValue), motive.mFillColor.Alpha);
+                natives[fill] = motive.mFillColor;
+                painted[fill] = tint;
+                if (fill.ShadeColor.ARGB != tint)
+                {
+                    fill.ShadeColor = new Color(tint);
+                    fill.Invalidate();
+                }
+            }
+
+            List<WindowBase> gone = new List<WindowBase>();
+            foreach (WindowBase fill in painted.Keys)
+                if (!present.Contains(fill)) gone.Add(fill);
+            foreach (WindowBase fill in gone) Restore(fill);
+        }
+
+        private static void NativeTop(SimInfo info, out float saturation, out float value)
+        {
+            saturation = 1f; value = 1f;
+            // Native GetMotiveFillColor selects a separate HSV range for Genies.
+            // For the human-colored Witch and Fairy, retain the ordinary native range.
+            FieldInfo range = info.OccultInfo != null && info.OccultInfo.OccultType == OccultTypes.Genie
+                ? NativeGenieRanges : NativeRanges;
+            float[] ranges = range == null ? null : range.GetValue(null) as float[];
+            if (ranges == null || ranges.Length < 9 || ranges[7] <= 0f || ranges[8] <= 0f) return;
+            // The last native HSV triple is the high-Need color. Normalize against
+            // that endpoint so a full bar reaches the same accent as the magic meter.
+            saturation = ranges[7]; value = ranges[8];
+        }
+
+        private static void ToHsv(Color color, out float hue, out float saturation, out float value)
+        {
+            float red = color.Red / 255f, green = color.Green / 255f, blue = color.Blue / 255f;
+            float brightest = Math.Max(red, Math.Max(green, blue)), darkest = Math.Min(red, Math.Min(green, blue)), spread = brightest - darkest;
+            value = brightest;
+            saturation = brightest <= 0f ? 0f : spread / brightest;
+            if (spread <= 0f) { hue = 0f; return; }
+            if (brightest == red) hue = (green - blue) / spread;
+            else if (brightest == green) hue = 2f + (blue - red) / spread;
+            else hue = 4f + (red - green) / spread;
+            hue /= 6f;
+            if (hue < 0f) hue += 1f;
+        }
+
+        private static uint FromHsv(float hue, float saturation, float value, byte alpha)
+        {
+            float sector = hue * 6f % 6f;
+            int index = (int)Math.Floor(sector);
+            float part = sector - index;
+            float low = value * (1f - saturation), falling = value * (1f - saturation * part), rising = value * (1f - saturation * (1f - part));
+            float red, green, blue;
+            switch (index)
+            {
+                case 0: red = value; green = rising; blue = low; break;
+                case 1: red = falling; green = value; blue = low; break;
+                case 2: red = low; green = value; blue = rising; break;
+                case 3: red = low; green = falling; blue = value; break;
+                case 4: red = rising; green = low; blue = value; break;
+                default: red = value; green = low; blue = falling; break;
+            }
+            return new Color((int)Math.Round(red * 255f), (int)Math.Round(green * 255f), (int)Math.Round(blue * 255f), alpha).ARGB;
+        }
+
+        private void Restore(WindowBase fill)
+        {
+            uint tint;
+            Color native;
+
+            if (painted.TryGetValue(fill, out tint) && natives.TryGetValue(fill, out native)
+                && !fill.Disposed && fill.ShadeColor.ARGB == tint)
+            {
+                fill.ShadeColor = native;
+                fill.Invalidate();
+            }
+            painted.Remove(fill);
+            natives.Remove(fill);
+        }
+
+        public void Dispose()
+        {
+            foreach (WindowBase fill in new List<WindowBase>(painted.Keys)) Restore(fill);
+            painted.Clear(); natives.Clear();
+        }
+    }
+
 }

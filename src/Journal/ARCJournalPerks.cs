@@ -841,25 +841,10 @@ namespace Arcana
 
         internal static Tooltip Create(string title, string tagline, string description, string conflict, TooltipModifier[] modifiers)
         {
-            PerkTooltip tooltip = null;
-            try
-            {
-                tooltip = new PerkTooltip();
-                if (tooltip.Fill(title, tagline, description, conflict, modifiers))
-                {
-                    return tooltip;
-                }
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Building the perk tooltip", error);
-            }
+            PerkTooltip tooltip = new PerkTooltip();
+            if (tooltip.Fill(title, tagline, description, conflict, modifiers)) return tooltip;
 
-            Discard(tooltip);
+            tooltip.Dispose();
             string text = title + "\n" + tagline + "\n\n" + description;
             if (modifiers != null)
             {
@@ -1009,39 +994,7 @@ namespace Arcana
 
         private static Tooltip Plain(string text)
         {
-            try
-            {
-                return new SimpleTextTooltip(text, false, "SimpleTextTooltip", 1, (int)(TextWidth * NativeLayouts.UIScale()));
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Creating the wide plain tooltip", error);
-                return new SimpleTextTooltip(text);
-            }
-        }
-
-        private static void Discard(PerkTooltip tooltip)
-        {
-            if (tooltip == null)
-            {
-                return;
-            }
-            try
-            {
-                tooltip.Dispose();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Disposing a partly built perk tooltip", error);
-            }
+            return new SimpleTextTooltip(text, false, "SimpleTextTooltip", 1, (int)(TextWidth * NativeLayouts.UIScale()));
         }
     }
 
@@ -1238,7 +1191,7 @@ namespace Arcana
             {
                 tiles[i] = (Window)clip.GetChildByIndex((uint)i);
             }
-            animation = new UiAnimation("rank XP glitter", Paint, Hide);
+            animation = new UiAnimation(Paint, Hide);
         }
 
         internal void SetFill(Rect newFill, Rect newTrack)
@@ -1346,7 +1299,7 @@ namespace Arcana
         {
             this.journal = journal;
             this.overlay = overlay;
-            animation = new UiAnimation("perk sparkler", Paint, Clear);
+            animation = new UiAnimation(Paint, Clear);
             for (int i = 0; i < bursts.Length; i++)
             {
                 bursts[i] = new Burst();
@@ -1417,30 +1370,15 @@ namespace Arcana
 
         private bool LoadImages()
         {
-            try
+            for (int i = 0; i < images.Length; i++)
             {
-                for (int i = 0; i < images.Length; i++)
-                {
-                    images[i] = UIManager.LoadUIImage(new ResourceKey(FirstSpinFrame + (ulong)i, 0x2F7D0004, 0));
-                    if (images[i] == null)
-                    {
-                        throw new InvalidOperationException("Missing spark image " + i);
-                    }
-                }
-                imagesLoaded = true;
-                return true;
-            }
-            catch (ResetException)
-            {
+                images[i] = UIManager.LoadUIImage(new ResourceKey(FirstSpinFrame + (ulong)i, 0x2F7D0004, 0));
+                if (images[i] != null) continue;
                 ReleaseImages();
-                throw;
-            }
-            catch (Exception error)
-            {
-                ReleaseImages();
-                JournalBootstrap.ReportOnce("Loading the perk sparkler", error);
                 return false;
             }
+            imagesLoaded = true;
+            return true;
         }
 
         private float Range(float min, float max)
@@ -1597,42 +1535,10 @@ namespace Arcana
         private const float EndIconSize = 46f;
         private const int DurationMilliseconds = 620;
         private const float Loft = 16f;
-        private const float NativeHalfIcon = 16.5f;
 
         internal static void Fly(UIImage image, Vector2 start, Vector2 end)
         {
-            if (image == null)
-            {
-                return;
-            }
-
-            try
-            {
-                new Flight(image, start, end).Start();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Starting the large perk purchase effect", error);
-                try
-                {
-                    Sims3.UI.Hud.IconZoop.Zoop(image, null,
-                        new Vector2(start.x - NativeHalfIcon, start.y - NativeHalfIcon),
-                        new Vector2(end.x - NativeHalfIcon, end.y - NativeHalfIcon),
-                        false, null, null, false, -1f);
-                }
-                catch (ResetException)
-                {
-                    throw;
-                }
-                catch (Exception fallback)
-                {
-                    JournalBootstrap.ReportOnce("Falling back to the native perk zoop", fallback);
-                }
-            }
+            if (image != null) new Flight(image, start, end).Start();
         }
 
         private sealed class Flight
@@ -1723,15 +1629,10 @@ namespace Arcana
                         JournalBootstrap.RunLater(Frame);
                     }
                 }
-                catch (ResetException)
+                catch
                 {
                     End();
                     throw;
-                }
-                catch (Exception error)
-                {
-                    JournalBootstrap.ReportOnce("Animating the large perk icon", error);
-                    End();
                 }
             }
 

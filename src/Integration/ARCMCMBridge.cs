@@ -17,14 +17,7 @@ namespace Arcana
             foreach (string key in Keys)
                 if (!sValues.ContainsKey(key)) sValues.Add(key, true);
         }
-        internal static bool LethalityMode
-        {
-            get
-            {
-                bool enabled;
-                return sValues == null || !sValues.TryGetValue("AdultLethalMode", out enabled) || enabled;
-            }
-        }
+        internal static bool LethalityMode { get { return Enabled("AdultLethalMode"); } }
         internal static bool ClassicNames { get { return Enabled("ClassicNames"); } }
         internal static bool RestrictAlchemy { get { return Enabled("RestrictAlchemy"); } }
         internal static bool EnchantedObjectSparkles { get { return Enabled("EnchantedObjectSparkles"); } }
@@ -55,22 +48,7 @@ namespace Arcana
             active = true;
             ArcanaSettingsStore.EnsureDefaults();
             McmBridge.Refresh();
-            string problem = null;
-            if (McmBridge.Available)
-            {
-                List<string> missing = new List<string>();
-                foreach (string key in ArcanaSettingsStore.Keys)
-                    if (!Bind(key)) missing.Add(key);
-                if (missing.Count > 0) problem = "MCM did not register: " + string.Join(", ", missing.ToArray());
-            }
-            else if (McmBridge.LastError != null) problem = "MCM is installed but could not be used.";
-            if (problem != null) JournalBootstrap.Report("Connecting settings to MCM", new InvalidOperationException(problem, McmBridge.LastError));
-        }
-
-        // MCM accepts a binding even when its page has no such setting, so the setting is looked up as well.
-        private static bool Bind(string key)
-        {
-            return McmBridge.BindSetting(McmId, key, ReadForMcm, WriteFromMcm) && McmBridge.GetValueText(McmId, key) != null;
+            foreach (string key in ArcanaSettingsStore.Keys) McmBridge.BindSetting(McmId, key, ReadForMcm, WriteFromMcm);
         }
 
         internal static void Stop() { active = false; }
@@ -85,7 +63,7 @@ namespace Arcana
     }
 
     // Based on McmBridge.cs from the Mod Configuration Menu SDK: calls MCM by reflection, so Arcana also runs without it.
-    // Changed for Arcana: game resets are passed on unwrapped, and LastError keeps the reason a call failed.
+    // Changed for Arcana: game resets are passed on unwrapped, and a failed call is written to the script error file.
     internal static class McmBridge
     {
         private const string AssemblyName = "ModConfigurationMenu";
@@ -94,10 +72,6 @@ namespace Arcana
 
         private static Type sApi;
         private static bool sSearched;
-        private static Exception sLastError;
-
-        internal static bool Available { get { return Api != null; } }
-        internal static Exception LastError { get { return sLastError; } }
 
         // Finds MCM among the loaded assemblies once, until Refresh asks again.
         private static Type Api
@@ -123,7 +97,7 @@ namespace Arcana
                 catch (Exception error)
                 {
                     PassReset(error);
-                    sLastError = error;
+                    JournalBootstrap.Report(error);
                 }
                 return sApi;
             }
@@ -133,37 +107,28 @@ namespace Arcana
         internal static void Refresh()
         {
             if (sApi == null) sSearched = false;
-            sLastError = null;
         }
 
-        internal static bool BindSetting(string modId, string settingId, Converter<string, string> getter, Action<KeyValuePair<string, string>> setter)
+        internal static void BindSetting(string modId, string settingId, Converter<string, string> getter, Action<KeyValuePair<string, string>> setter)
         {
-            object bound = Call("BindSetting", new Type[] { typeof(string), typeof(string), typeof(Converter<string, string>), typeof(Action<KeyValuePair<string, string>>) },
+            Call("BindSetting", new Type[] { typeof(string), typeof(string), typeof(Converter<string, string>), typeof(Action<KeyValuePair<string, string>>) },
                 modId, settingId, getter, setter);
-            return bound is bool && (bool)bound;
         }
 
-        internal static string GetValueText(string modId, string settingId)
-        {
-            return Call("GetValueText", new Type[] { typeof(string), typeof(string) }, modId, settingId) as string;
-        }
-
-        // Calls one of MCM's static methods, or returns null when MCM or the method is missing.
-        private static object Call(string name, Type[] signature, params object[] args)
+        private static void Call(string name, Type[] signature, params object[] args)
         {
             Type api = Api;
-            if (api == null) return null;
+            if (api == null) return;
             try
             {
                 MethodInfo method = api.GetMethod(name, PublicStatic, null, signature, null);
                 if (method == null) throw new MissingMethodException(ApiType, name);
-                return method.Invoke(null, args);
+                method.Invoke(null, args);
             }
             catch (Exception error)
             {
                 PassReset(error);
-                sLastError = error;
-                return null;
+                JournalBootstrap.Report(error);
             }
         }
 

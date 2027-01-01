@@ -106,15 +106,11 @@ namespace Arcana
                 candidate.Open(selected, initialPage);
                 RefreshPerkPoints();
             }
-            catch (ResetException)
+            catch
             {
+                // A half-open modal would leave the game paused.
                 Close(candidate);
                 throw;
-            }
-            catch (Exception error)
-            {
-                Report("Opening Supernatural Journal", error);
-                Close(candidate);
             }
         }
 
@@ -126,19 +122,8 @@ namespace Arcana
             }
 
             window = null;
-            try
-            {
-                closing.Dispose();
-                RefreshPerkPoints();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                Report("Closing Supernatural Journal", error);
-            }
+            closing.Dispose();
+            RefreshPerkPoints();
         }
     }
 
@@ -244,7 +229,6 @@ namespace Arcana
         private WindowBase buttonParent;
         private Layout layout;
         private Button button;
-        private Window glyph;
         private PerkPulse pulse;
         private Text name;
         private Rect originalNameArea;
@@ -273,25 +257,9 @@ namespace Arcana
                 queued = false;
                 if (!disposed)
                 {
-                    ConnectSafely();
+                    Connect();
                 }
             });
-        }
-
-        private void ConnectSafely()
-        {
-            try
-            {
-                Connect();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Connecting the Supernatural Journal button to Simology", error);
-            }
         }
 
         private void Connect()
@@ -465,7 +433,7 @@ namespace Arcana
                 pointsQueued = false;
                 if (!disposed)
                 {
-                    UpdatePointsSafely();
+                    UpdatePoints();
                 }
             });
         }
@@ -473,22 +441,6 @@ namespace Arcana
         private bool PanelShowing
         {
             get { return panel != null && !panel.Disposed && panel.Visible; }
-        }
-
-        private void UpdatePointsSafely()
-        {
-            try
-            {
-                UpdatePoints();
-            }
-            catch (ResetException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Updating the Perk Point glow", error);
-            }
         }
 
         private void UpdatePoints()
@@ -562,15 +514,12 @@ namespace Arcana
                     {
                         throw new InvalidOperationException("The journal button did not attach to the Simology name row.");
                     }
-                    Window icon = NativeLayouts.Require<Window>(added, NativeLayouts.HudGlyph);
-                    icon.IgnoreMouse = true;
                     PerkPulse glow = new PerkPulse(added);
-                    SPJournalBaseLayout.ApplyHud(added, icon, familyTree, panel);
+                    SPJournalBaseLayout.ApplyHud(added, familyTree);
                     added.TooltipText = JournalText.Get("Arcana.Journal.Title");
                     added.Click += OnClick;
                     layout = candidate;
                     button = added;
-                    glyph = icon;
                     pulse = glow;
                     buttonParent = parent;
                 }
@@ -583,13 +532,12 @@ namespace Arcana
 
             ReserveName(simName, parent, left - SimologyRow.Inset(family.Width));
             button.Area = NativeLayouts.Box(left, family.TopLeft.y, family.Width, family.Height);
-            glyph.Area = NativeLayouts.Box(0f, 0f, family.Width, family.Height);
             if (!button.Visible)
             {
                 button.Visible = true;
                 button.MoveToFront();
             }
-            UpdatePointsSafely();
+            UpdatePoints();
         }
 
         private bool FindOpenSlot(WindowBase parent, Rect family, float nameLeft, ref float left)
@@ -727,7 +675,6 @@ namespace Arcana
             Layout old = layout;
             layout = null;
             button = null;
-            glyph = null;
             if (pulse != null) pulse.Release();
             pulse = null;
             buttonParent = null;
@@ -799,7 +746,7 @@ namespace Arcana
             ring = NativeLayouts.Require<Window>(button, NativeLayouts.PerkPulse);
             button.Clip = false;
             ring.IgnoreMouse = true;
-            animation = new UiAnimation("Journal HUD pulse", Paint, Hide);
+            animation = new UiAnimation(Paint, Hide);
         }
 
         internal void Show(bool visible)

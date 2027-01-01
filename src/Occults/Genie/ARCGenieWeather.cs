@@ -110,22 +110,17 @@ namespace Arcana
             if (enteredLot == null) enteredLot = EventTracker.AddListener(EventTypeId.kEventSimMovedToLot, OnExposureChanged);
             if (roomChanged == null) roomChanged = EventTracker.AddListener(EventTypeId.kRoomChanged, OnExposureChanged);
             if (exposure == AlarmHandle.kInvalidHandle)
-                exposure = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, RefreshExposure, 1f, TimeUnit.Minutes,
+                exposure = AlarmManager.Global.AddAlarmRepeating(1f, TimeUnit.Minutes, OnMinute, 1f, TimeUnit.Minutes,
                     "Arcana Fortune's Rain exposure", AlarmType.NeverPersisted, null);
         }
+
+        private static void OnMinute() { JournalBootstrap.TryRun(Tick); }
 
         private static ListenerAction OnExposureChanged(Event args)
         {
             Sim sim = args.Actor as Sim ?? args.TargetObject as Sim;
             if (sim != null && Active) JournalBootstrap.RunLater(delegate { if (Active) RainLuck.Apply(sim); });
             return ListenerAction.Keep;
-        }
-
-        private static void RefreshExposure()
-        {
-            try { Tick(); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Refreshing Fortune's Rain exposure", error); }
         }
 
         private static ListenerAction OnStarted(Event args)
@@ -472,18 +467,9 @@ namespace Arcana
 
         protected override bool Run()
         {
-            bool resetting = false;
-            try { return Summon(); }
-            catch (ResetException) { resetting = true; throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.Report("Summoning Fortune's Rain", error);
-                return false;
-            }
-            finally
-            {
-                if (!resetting) ExitAnimation();
-            }
+            bool finished = Summon();
+            if (mCurrentStateMachine != null && mCurrentStateMachine.IsValid) AnimateSim("Exit");
+            return finished;
         }
 
         private bool Summon()
@@ -531,17 +517,6 @@ namespace Arcana
             return finished;
         }
 
-        private void ExitAnimation()
-        {
-            if (mCurrentStateMachine == null || !mCurrentStateMachine.IsValid) return;
-            try
-            {
-                AnimateSim("Exit");
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Ending the Fortune's Rain animation", error); }
-        }
-
         public override void Cleanup()
         {
             try
@@ -549,8 +524,6 @@ namespace Arcana
                 if (!join && StandardEntryCalled && Target != null && !Target.HasBeenDestroyed &&
                     Target.CurrentWeatherStoneState == WeatherStone.WeatherStoneState.SummoningWeather) StoneAccess.StoppedEarly(Target);
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Releasing the Weather Stone", error); }
             finally
             {
                 try { StopArcs(); }
@@ -767,14 +740,9 @@ namespace Arcana
         internal static void Apply(Sim sim)
         {
             if (sim == null || sim.HasBeenDestroyed || sim.SimDescription == null || sim.BuffManager == null) return;
-            try
-            {
-                if (GenieAbilities.IsGenie(sim)) Give(sim, BuffNames.FeelingLucky);
-                else if (RainExposure.ReceivesUnlucky(sim.SimDescription.IsHuman, false, sim.IsOutside,
-                    SimTemperature.OutsideSimIsConsideredInside(sim))) Give(sim, BuffNames.FeelingUnlucky);
-            }
-            catch (Sims3.SimIFace.ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Applying Fortune's Rain luck", error); }
+            if (GenieAbilities.IsGenie(sim)) Give(sim, BuffNames.FeelingLucky);
+            else if (RainExposure.ReceivesUnlucky(sim.SimDescription.IsHuman, false, sim.IsOutside,
+                SimTemperature.OutsideSimIsConsideredInside(sim))) Give(sim, BuffNames.FeelingUnlucky);
         }
 
         private static void Give(Sim sim, BuffNames guid)

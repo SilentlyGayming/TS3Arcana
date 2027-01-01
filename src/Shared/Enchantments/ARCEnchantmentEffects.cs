@@ -48,8 +48,7 @@ namespace Arcana
         private static readonly BuffNames VisitorMisery = FairyMoodlets.Id("ClownMisery");
         private static readonly Dictionary<ulong, KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>>> hydration
             = new Dictionary<ulong, KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>>>();
-        private static readonly Dictionary<ulong, KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>>> vigor
-            = new Dictionary<ulong, KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>>>();
+        private static readonly Dictionary<ulong, bool> vigor = new Dictionary<ulong, bool>();
         private static readonly Dictionary<ulong, VisitSituation> guests = new Dictionary<ulong, VisitSituation>();
         private static readonly Dictionary<ulong, long> pulses = new Dictionary<ulong, long>();
 
@@ -60,7 +59,13 @@ namespace Arcana
 
         internal static CastingRules ModifyRules(Sim sim, CastingRules rules)
         {
-            if (sim == null || sim.SimDescription == null || !EnchantmentRuntime.HasContext) return rules;
+            if (sim == null || sim.SimDescription == null) return rules;
+            if (EnchantmentRuntime.HasContext) rules = ModifyEnchantedRules(sim, rules);
+            return rules.Suppressed ? rules : MysticFortunes.ModifyRules(sim, rules);
+        }
+
+        private static CastingRules ModifyEnchantedRules(Sim sim, CastingRules rules)
+        {
             if (MagicSuppression.OnLot(sim.LotCurrent))
             {
                 // Bane silences every other enchantment; the journal shows the symbolic modifiers.
@@ -127,94 +132,87 @@ namespace Arcana
                 RefreshAttraction(seen);
                 EnchantmentNative.Pulse(seen);
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.Report("Enchantment effects", error); }
             finally { EnchantedGhostPresentation.EndPulse(); }
         }
 
         internal static void PulseClownMood()
         {
             if ((sClownLeases == null || sClownLeases.Count == 0) && EnchantmentRuntime.VisitorLots.Count == 0) return;
-            try
+            Dictionary<ulong, int> wanted = null;
+            Dictionary<ulong, Sim> seen = null;
+            Sim clown = SupernaturalVisitors.ActiveClown();
+            foreach (KeyValuePair<ulong, List<EnchantmentRecord>> entry in EnchantmentRuntime.VisitorLots)
             {
-                Dictionary<ulong, int> wanted = null;
-                Dictionary<ulong, Sim> seen = null;
-                Sim clown = SupernaturalVisitors.ActiveClown();
-                foreach (KeyValuePair<ulong, List<EnchantmentRecord>> entry in EnchantmentRuntime.VisitorLots)
+                Lot lot = null;
+                List<GameObject> sources = null;
+                foreach (EnchantmentRecord record in entry.Value)
                 {
-                    Lot lot = null;
-                    List<GameObject> sources = null;
-                    foreach (EnchantmentRecord record in entry.Value)
+                    if (record.Recipe != SupernaturalVisitors.Clown || !EnchantmentRuntime.IsLive(record)) continue;
+                    GameObject obj = EnchantmentRuntime.Resolve(record);
+                    if (!EnchantmentRuntime.IsPlaced(obj) || obj.LotCurrent.LotId != entry.Key) continue;
+                    if (sources == null)
                     {
-                        if (record.Recipe != SupernaturalVisitors.Clown || !EnchantmentRuntime.IsLive(record)) continue;
-                        GameObject obj = EnchantmentRuntime.Resolve(record);
-                        if (!EnchantmentRuntime.IsPlaced(obj) || obj.LotCurrent.LotId != entry.Key) continue;
-                        if (sources == null)
-                        {
-                            lot = obj.LotCurrent;
-                            if (EnchantmentRuntime.BaneOn(lot)) break;
-                            sources = new List<GameObject>();
-                        }
-                        sources.Add(obj);
+                        lot = obj.LotCurrent;
+                        if (EnchantmentRuntime.BaneOn(lot)) break;
+                        sources = new List<GameObject>();
                     }
-                    if (sources == null) continue;
-                    if (wanted == null)
+                    sources.Add(obj);
+                }
+                if (sources == null) continue;
+                if (wanted == null)
+                {
+                    wanted = new Dictionary<ulong, int>();
+                    seen = new Dictionary<ulong, Sim>();
+                }
+                bool visiting = clown != null && clown.LotCurrent == lot;
+                if (visiting) Want(wanted, seen, clown, ClownMisery);
+                foreach (Sim sim in lot.GetSims())
+                {
+                    if (sim == clown || !ClownMoodEligible(sim) || sim.LotCurrent != lot
+                        || (clown == null && SupernaturalVisitors.CanDirectClown(sim))) continue;
+                    if (visiting) Want(wanted, seen, sim, ClownNearby);
+                    foreach (GameObject source in sources)
                     {
-                        wanted = new Dictionary<ulong, int>();
-                        seen = new Dictionary<ulong, Sim>();
+                        if (source.RoomId != sim.RoomId) continue;
+                        // Room zero is outdoors, not a single enclosed room.
+                        if (source.RoomId == 0 && sim.GetDistanceToObjectSquared(source)
+                            > SupernaturalVisitorRules.SadRadius * SupernaturalVisitorRules.SadRadius) continue;
+                        Want(wanted, seen, sim, ClownObject);
+                        break;
                     }
-                    bool visiting = clown != null && clown.LotCurrent == lot;
-                    if (visiting) Want(wanted, seen, clown, ClownMisery);
-                    foreach (Sim sim in lot.GetSims())
-                    {
-                        if (sim == clown || !ClownMoodEligible(sim) || sim.LotCurrent != lot
-                            || (clown == null && SupernaturalVisitors.CanDirectClown(sim))) continue;
-                        if (visiting) Want(wanted, seen, sim, ClownNearby);
-                        foreach (GameObject source in sources)
-                        {
-                            if (source.RoomId != sim.RoomId) continue;
-                            // Room zero is outdoors, not a single enclosed room.
-                            if (source.RoomId == 0 && sim.GetDistanceToObjectSquared(source)
-                                > SupernaturalVisitorRules.SadRadius * SupernaturalVisitorRules.SadRadius) continue;
-                            Want(wanted, seen, sim, ClownObject);
-                            break;
-                        }
-                    }
-                }
-                if (sClownLeases == null)
-                {
-                    if (wanted == null || wanted.Count == 0) return;
-                    sClownLeases = WorldStateOwnership.Own("clownMood", new Dictionary<ulong, int>());
-                }
-                List<ulong> expired = null;
-                foreach (ulong id in sClownLeases.Keys)
-                {
-                    if (wanted != null && wanted.ContainsKey(id)) continue;
-                    if (expired == null) expired = new List<ulong>();
-                    expired.Add(id);
-                }
-                if (expired != null) foreach (ulong id in expired)
-                {
-                    Sim target;
-                    if (clownTargets.TryGetValue(id, out target) && target != null && !target.HasBeenDestroyed
-                        && target.SimDescription != null && target.SimDescription.SimDescriptionId == id) ApplyClownMood(target, 0);
-                    clownTargets.Remove(id);
-                    sClownLeases.Remove(id);
-                }
-                if (wanted == null) return;
-                foreach (KeyValuePair<ulong, int> entry in wanted)
-                {
-                    Sim sim = seen[entry.Key];
-                    int prior;
-                    if (!sClownLeases.TryGetValue(entry.Key, out prior) || prior != entry.Value)
-                        sClownLeases[entry.Key] = entry.Value;
-                    Sim priorTarget;
-                    if (!clownTargets.TryGetValue(entry.Key, out priorTarget) || priorTarget != sim) clownTargets[entry.Key] = sim;
-                    ApplyClownMood(sim, entry.Value);
                 }
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Tragic Clown moodlets", error); }
+            if (sClownLeases == null)
+            {
+                if (wanted == null || wanted.Count == 0) return;
+                sClownLeases = WorldStateOwnership.Own("clownMood", new Dictionary<ulong, int>());
+            }
+            List<ulong> expired = null;
+            foreach (ulong id in sClownLeases.Keys)
+            {
+                if (wanted != null && wanted.ContainsKey(id)) continue;
+                if (expired == null) expired = new List<ulong>();
+                expired.Add(id);
+            }
+            if (expired != null) foreach (ulong id in expired)
+            {
+                Sim target;
+                if (clownTargets.TryGetValue(id, out target) && target != null && !target.HasBeenDestroyed
+                    && target.SimDescription != null && target.SimDescription.SimDescriptionId == id) ApplyClownMood(target, 0);
+                clownTargets.Remove(id);
+                sClownLeases.Remove(id);
+            }
+            if (wanted == null) return;
+            foreach (KeyValuePair<ulong, int> entry in wanted)
+            {
+                Sim sim = seen[entry.Key];
+                int prior;
+                if (!sClownLeases.TryGetValue(entry.Key, out prior) || prior != entry.Value)
+                    sClownLeases[entry.Key] = entry.Value;
+                Sim priorTarget;
+                if (!clownTargets.TryGetValue(entry.Key, out priorTarget) || priorTarget != sim) clownTargets[entry.Key] = sim;
+                ApplyClownMood(sim, entry.Value);
+            }
         }
 
         private static bool ClownMoodEligible(Sim sim)
@@ -539,18 +537,13 @@ namespace Arcana
                 ? SharedPower.Pair(EnchantmentRuntime.LinkCarriers(null)) : null;
             foreach (ulong id in ids.Keys)
             {
-                try
+                Sim sim = SimFor(id);
+                if (sim != null) ReconcilePresentation(sim, partners != null && partners.ContainsKey(id));
+                else
                 {
-                    Sim sim = SimFor(id);
-                    if (sim != null) ReconcilePresentation(sim, partners != null && partners.ContainsKey(id));
-                    else
-                    {
-                        TrackPresentation(id, null, false);
-                        EnchantedGhostPresentation.Forget(id);
-                    }
+                    TrackPresentation(id, null, false);
+                    EnchantedGhostPresentation.Forget(id);
                 }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Enchantment presentation reconciliation", error); }
             }
         }
 
@@ -674,9 +667,7 @@ namespace Arcana
 
         internal static void ReconcileStudy(Sim sim)
         {
-            try { Study(sim, EnchantmentRuntime.Carried(sim, "inventory_quick_study") != null); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Quick Study reconciliation", error); }
+            Study(sim, EnchantmentRuntime.Carried(sim, "inventory_quick_study") != null);
         }
 
         private static void Hydrate(Sim sim, bool active)
@@ -684,11 +675,16 @@ namespace Arcana
             ScaleMotive(hydration, sim, CommodityKind.MermaidDermalHydration, HydrationDecay, active);
         }
 
-        // Enchanted Vigor: a per-Sim copy of the Energy tuning loses Energy more slowly.
+        // Enchanted Vigor loses Energy more slowly.
         private static void Energize(Sim sim, bool active)
         {
-            ScaleMotive(vigor, sim, CommodityKind.Energy, EnchantmentTuning.VigorFatigueFactor, active);
+            ulong id = sim.SimDescription.SimDescriptionId;
+            if (active) vigor[id] = true;
+            else if (!vigor.Remove(id)) return;
+            MotiveDecay.Sync(sim);
         }
+
+        internal static bool HasVigor(Sim sim) { return sim.SimDescription != null && vigor.ContainsKey(sim.SimDescription.SimDescriptionId); }
 
         private static void ScaleMotive(Dictionary<ulong, KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>>> leases,
             Sim sim, CommodityKind kind, float factor, bool active)
@@ -724,13 +720,20 @@ namespace Arcana
                 if (seen.ContainsKey(id) && EnchantmentRuntime.Carried(seen[id], "inventory_tidebound") != null) continue;
                 Sim sim = SimFor(id);
                 if (sim != null) Hydrate(sim, false);
-                else hydration.Remove(id);
+                else
+                {
+                    // The Sim may only be out of sight, so their motive still gets its own tuning back.
+                    KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>> old = hydration[id];
+                    if (old.Key.Tuning == old.Value.Value) old.Key.Tuning = old.Value.Key;
+                    hydration.Remove(id);
+                }
             }
             foreach (ulong id in new List<ulong>(vigor.Keys))
             {
                 if (seen.ContainsKey(id) && EnchantmentRuntime.Carried(seen[id], EnchantmentTuning.Vigor) != null) continue;
-                Sim sim = SimFor(id);
-                if (sim != null) Energize(sim, false);
+                SimDescription carrier = SimDescription.Find(id);
+                Sim sim = carrier == null ? null : carrier.CreatedSim;
+                if (sim != null && !sim.HasBeenDestroyed) Energize(sim, false);
                 else vigor.Remove(id);
             }
             foreach (ulong id in EnchantedGhostPresentation.ActiveIds)
@@ -751,13 +754,31 @@ namespace Arcana
             }
         }
 
+        internal static bool HasAttraction { get { return sAttraction != null && sAttraction.Count > 0; } }
+
+        // For the love potion and The Lovers, which work without any enchantment in the world.
+        internal static void PulseAttraction()
+        {
+            RefreshAttraction(new Dictionary<ulong, Sim>());
+        }
+
         private static void RefreshAttraction(Dictionary<ulong, Sim> seen)
         {
             if (sAttraction == null) sAttraction = WorldStateOwnership.Own("attraction", new Dictionary<string, AttractionLease>());
             Dictionary<string, bool> keep = new Dictionary<string, bool>();
-            foreach (Sim carrier in seen.Values)
+            List<Sim> charming = new List<Sim>();
+            foreach (Sim carrier in seen.Values) if (EnchantmentRuntime.Carried(carrier, "inventory_head_turner") != null) charming.Add(carrier);
+            foreach (Sim sim in LovePotion.Drinkers) if (!charming.Contains(sim)) charming.Add(sim);
+            // The Lovers is a gentler pull than a charm or the potion, and does not add to them.
+            List<Sim> fated = MysticFortunes.Lovers;
+            if (fated != null)
             {
-                if (EnchantmentRuntime.Carried(carrier, "inventory_head_turner") == null || !carrier.SimDescription.TeenOrAbove || carrier.LotCurrent == null) continue;
+                fated.RemoveAll(charming.Contains);
+                charming.AddRange(fated);
+            }
+            foreach (Sim carrier in charming)
+            {
+                if (carrier.SimDescription == null || !carrier.SimDescription.TeenOrAbove || carrier.LotCurrent == null) continue;
                 foreach (Sim other in carrier.LotCurrent.GetSims())
                 {
                     if (other == carrier || other.SimDescription == null || !carrier.SimDescription.CanHaveRomanceWith(other.SimDescription)
@@ -776,7 +797,7 @@ namespace Arcana
                     lease.A = carrier.SimDescription.SimDescriptionId;
                     lease.B = other.SimDescription.SimDescriptionId;
                     lease.Original = score;
-                    lease.Applied = score + Math.Max(5f, Relationship.kAttractionLifetimeRewardBonus);
+                    lease.Applied = score + (fated != null && fated.Contains(carrier) ? MysticTuning.kLoversAttraction : Math.Max(5f, Relationship.kAttractionLifetimeRewardBonus));
                     relationship.AttractionScore = lease.Applied;
                     sAttraction[key] = lease;
                 }
@@ -837,9 +858,7 @@ namespace Arcana
                     ReconcileDaywalker(sim);
                 });
             if (!EnchantmentRuntime.HasContext) return ListenerAction.Keep;
-            try { EnchantmentNative.OnBuff(sim, args); }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Enchantment buff reactions", error); }
+            EnchantmentNative.OnBuff(sim, args);
             return ListenerAction.Keep;
         }
 
@@ -848,8 +867,6 @@ namespace Arcana
             try
             {
                 foreach (KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>> item in hydration.Values)
-                    if (item.Key != null && item.Key.Tuning == item.Value.Value) item.Key.Tuning = item.Value.Key;
-                foreach (KeyValuePair<Motive, KeyValuePair<MotiveTuning, MotiveTuning>> item in vigor.Values)
                     if (item.Key != null && item.Key.Tuning == item.Value.Value) item.Key.Tuning = item.Value.Key;
                 foreach (KeyValuePair<ulong, VisitSituation> guest in guests)
                 {
@@ -1096,22 +1113,17 @@ namespace Arcana
             JournalBootstrap.RunLater(delegate
             {
                 if (!Pending(sim, token)) return;
-                try
-                {
-                    if (sim.InteractionQueue == null || !sim.SimDescription.TeenOrAbove || sim.GetHiddenFlags() != HiddenFlags.Nothing)
-                    { Finish(sim, token); return; }
-                    InteractionInstance current = sim.CurrentInteraction;
-                    LookingLivelyReaction reaction = LookingLivelyReaction.Singleton.CreateInstance(sim, sim,
-                        new InteractionPriority(InteractionPriorityLevel.UserDirected), false, true) as LookingLivelyReaction;
-                    if (reaction == null) { Finish(sim, token); return; }
-                    reaction.Token = token;
-                    reaction.Reversing = lease.Reversing;
+                if (sim.InteractionQueue == null || !sim.SimDescription.TeenOrAbove || sim.GetHiddenFlags() != HiddenFlags.Nothing)
+                { Finish(sim, token); return; }
+                InteractionInstance current = sim.CurrentInteraction;
+                LookingLivelyReaction reaction = LookingLivelyReaction.Singleton.CreateInstance(sim, sim,
+                    new InteractionPriority(InteractionPriorityLevel.UserDirected), false, true) as LookingLivelyReaction;
+                if (reaction == null) { Finish(sim, token); return; }
+                reaction.Token = token;
+                reaction.Reversing = lease.Reversing;
 
-                    if (current != null && current.CancellableByPlayer) sim.InteractionQueue.CancelInteraction(current, false);
-                    if (!sim.InteractionQueue.AddNext(reaction)) Finish(sim, token);
-                }
-                catch (ResetException) { throw; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Queueing Looking Lively reaction", error); Finish(sim, token); }
+                if (current != null && current.CancellableByPlayer) sim.InteractionQueue.CancelInteraction(current, false);
+                if (!sim.InteractionQueue.AddNext(reaction)) Finish(sim, token);
             });
         }
 
@@ -1282,21 +1294,16 @@ namespace Arcana
         private static void HookThumbnails()
         {
             if (hooked) return;
-            try
+            // Wrap the verified thumbnail callback so EA's success result survives the multicast
+            // event.
+            if (nativePrepare == null)
             {
-                // Wrap the verified thumbnail callback so EA's success result survives the multicast
-                // event.
-                if (nativePrepare == null)
-                {
-                    MethodInfo method = typeof(ThumbnailHelper).GetMethod("ThumbnailManager_OnPrepareObject", BindingFlags.NonPublic | BindingFlags.Static);
-                    nativePrepare = (PrepareThumbnailObject)Delegate.CreateDelegate(typeof(PrepareThumbnailObject), method);
-                }
-                ThumbnailManager.OnPrepareObject -= nativePrepare;
-                ThumbnailManager.OnPrepareObject += Prepare;
-                hooked = true;
+                MethodInfo method = typeof(ThumbnailHelper).GetMethod("ThumbnailManager_OnPrepareObject", BindingFlags.NonPublic | BindingFlags.Static);
+                nativePrepare = (PrepareThumbnailObject)Delegate.CreateDelegate(typeof(PrepareThumbnailObject), method);
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { JournalBootstrap.ReportOnce("Preparing Looking Lively portraits", error); }
+            ThumbnailManager.OnPrepareObject -= nativePrepare;
+            ThumbnailManager.OnPrepareObject += Prepare;
+            hooked = true;
         }
 
         private static void UnhookThumbnails()
@@ -1341,13 +1348,8 @@ namespace Arcana
             {
                 foreach (Lease lease in new List<Lease>(active.Values))
                 {
-                    try
-                    {
-                        if (lease.Sim != null && !lease.Sim.HasBeenDestroyed && lease.Sim.SimDescription != null && (!lease.Pending || lease.Reversing)
-                            && object.ReferenceEquals(Sims3.Gameplay.GlobalFunctions.ConvertGuidToObject<Sim>(lease.Sim.ObjectId), lease.Sim)) RestoreNative(lease.Sim, lease);
-                    }
-                    catch (ResetException) { throw; }
-                    catch (Exception error) { JournalBootstrap.ReportOnce("Restoring ghost presentation on unload", error); }
+                    if (lease.Sim != null && !lease.Sim.HasBeenDestroyed && lease.Sim.SimDescription != null && (!lease.Pending || lease.Reversing)
+                        && object.ReferenceEquals(Sims3.Gameplay.GlobalFunctions.ConvertGuidToObject<Sim>(lease.Sim.ObjectId), lease.Sim)) RestoreNative(lease.Sim, lease);
                 }
             }
             finally { acquisitions.Clear(); active.Clear(); templates.Clear(); UnhookThumbnails(); }
@@ -1359,8 +1361,6 @@ namespace Arcana
         public static readonly InteractionDefinition Singleton = new Definition();
         [Persistable(false)] internal int Token;
         [Persistable(false)] internal bool Reversing;
-        internal const string Flash = "ep7TransformSimBack_main";
-        internal const string FallbackFlash = "ep6GenieTargetSimDisappear_main";
         internal const string Animation = "a_arcana_lookingLively_x";
 
         protected override bool Run()
@@ -1379,17 +1379,15 @@ namespace Arcana
                 if (Reversing)
                 {
                     if (Actor.HasExitReason(ExitReason.Default)) return false;
-                    bool started = PlayFlash(Flash, Sim.FXJoints.Pelvis);
-                    if (!started) started = PlayFlash(FallbackFlash, Sim.FXJoints.Spine0);
-                    if (started) Simulator.Sleep(6);
+                    PlayFlash(Actor);
+                    Simulator.Sleep(6);
                     if (Actor.HasExitReason(ExitReason.Default) || !EnchantedGhostPresentation.Finish(Actor, Token)) return false;
                 }
                 else
                 {
                     if (!EnchantedGhostPresentation.Finish(Actor, Token)) return false;
                     if (Actor.HasExitReason(ExitReason.Default)) return false;
-                    if (!PlayFlash(Flash, Sim.FXJoints.Pelvis))
-                        PlayFlash(FallbackFlash, Sim.FXJoints.Spine0);
+                    PlayFlash(Actor);
                 }
 
                 if (Actor.SimDescription != null && Actor.SimDescription.TeenOrAbove)
@@ -1399,39 +1397,12 @@ namespace Arcana
             finally { StandardExit(false, false); }
         }
 
-        private bool PlayFlash(string name, Slot joint)
+        internal static void PlayFlash(Sim sim)
         {
-            VisualEffect effect = null;
-            bool created = false, attached = false, started = false, handedOff = false;
-            try
-            {
-                effect = VisualEffect.Create(name);
-                created = effect != null;
-                if (!created) return false;
-                attached = effect.ParentTo(Actor, joint);
-                if (!attached) return false;
-
-                started = effect.Start(VisualEffect.TransitionType.SoftTransition, false);
-                if (!started) return false;
-                effect.SetAutoDestroy(true);
-                handedOff = true;
-                return true;
-            }
-            catch (ResetException) { throw; }
-            catch (Exception error)
-            {
-                JournalBootstrap.ReportOnce("Looking Lively effect " + name, error);
-                return false;
-            }
-            finally
-            {
-                if (effect != null && !handedOff)
-                {
-                    try { effect.Dispose(); }
-                    catch (ResetException) { throw; }
-                    catch (Exception error) { JournalBootstrap.ReportOnce("Looking Lively effect cleanup", error); }
-                }
-            }
+            if (GameUtils.IsInstalled(ProductVersion.EP7))
+                VisualEffect.FireOneShotEffect("ep7TransformSimBack_main", sim, Sim.FXJoints.Pelvis, VisualEffect.TransitionType.SoftTransition);
+            else if (GameUtils.IsInstalled(ProductVersion.EP6))
+                VisualEffect.FireOneShotEffect("ep6GenieTargetSimDisappear_main", sim, Sim.FXJoints.Spine0, VisualEffect.TransitionType.SoftTransition);
         }
 
         public override void Cleanup()
@@ -1477,57 +1448,52 @@ namespace Arcana
 
         internal static void Pulse()
         {
-            try
+            Sim actor = Sim.ActiveActor;
+            Lot lot = actor == null ? null : actor.LotCurrent;
+            if (!ArcanaSettingsStore.EnchantedObjectSparkles || !GameUtils.IsInstalled(ProductVersion.EP7)
+                || lot == null || lot.IsWorldLot)
+            { Clear(); return; }
+            if (lotId != lot.LotId) { Clear(); lotId = lot.LotId; }
+            List<EnchantmentRecord> records = EnchantmentRuntime.PlacedOn(lot);
+            if (records == null || records.Count == 0) { Clear(); return; }
+            bool suppressed = EnchantmentRuntime.BaneOn(lot);
+            Dictionary<ulong, GameObject> active = new Dictionary<ulong, GameObject>();
+            foreach (EnchantmentRecord record in records)
             {
-                Sim actor = Sim.ActiveActor;
-                Lot lot = actor == null ? null : actor.LotCurrent;
-                if (!ArcanaSettingsStore.EnchantedObjectSparkles || !GameUtils.IsInstalled(ProductVersion.EP7)
-                    || lot == null || lot.IsWorldLot)
-                { Clear(); return; }
-                if (lotId != lot.LotId) { Clear(); lotId = lot.LotId; }
-                List<EnchantmentRecord> records = EnchantmentRuntime.PlacedOn(lot);
-                if (records == null || records.Count == 0) { Clear(); return; }
-                bool suppressed = EnchantmentRuntime.BaneOn(lot);
-                Dictionary<ulong, GameObject> active = new Dictionary<ulong, GameObject>();
-                foreach (EnchantmentRecord record in records)
-                {
-                    if (!EnchantmentRuntime.IsLive(record) || (suppressed && record.Recipe != MagicSuppression.Bane)) continue;
-                    GameObject obj = EnchantmentRuntime.Resolve(record);
-                    if (obj == null || obj.HasBeenDestroyed || !EnchantmentRuntime.IsPlaced(obj) || obj.LotCurrent != lot) continue;
-                    active[obj.ObjectId.Value] = obj;
-                }
-                if (active.Count == 0) { Clear(); return; }
-                List<ulong> ids = new List<ulong>(active.Keys);
-                ids.Sort();
-                long now = SimClock.CurrentTicks;
-                if (ids.Count <= MaxObjects) offset = 0;
-                else if (now >= nextRotation)
-                {
-                    if (nextRotation != 0L) offset = (offset + MaxObjects) % ids.Count;
-                    nextRotation = now + SimClock.ConvertToTicks(2f, TimeUnit.Minutes);
-                }
-                Dictionary<ulong, GameObject> wanted = new Dictionary<ulong, GameObject>();
-                for (int i = 0; i < Math.Min(ids.Count, MaxObjects); i++)
-                {
-                    ulong id = ids[(offset + i) % ids.Count];
-                    wanted[id] = active[id];
-                }
-                foreach (ulong id in new List<ulong>(effects.Keys))
-                    if (!wanted.ContainsKey(id)) Remove(id);
-                foreach (KeyValuePair<ulong, GameObject> entry in wanted)
-                {
-                    GameObject obj = entry.Value;
-                    EdgeEffects pair;
-                    if (effects.TryGetValue(entry.Key, out pair))
-                    {
-                        if (pair.Position.IsSimilarTo(obj.Position) && pair.Forward.IsSimilarTo(obj.ForwardVector)) continue;
-                        Position(pair, obj);
-                    }
-                    else Add(entry.Key, obj);
-                }
+                if (!EnchantmentRuntime.IsLive(record) || (suppressed && record.Recipe != MagicSuppression.Bane)) continue;
+                GameObject obj = EnchantmentRuntime.Resolve(record);
+                if (obj == null || obj.HasBeenDestroyed || !EnchantmentRuntime.IsPlaced(obj) || obj.LotCurrent != lot) continue;
+                active[obj.ObjectId.Value] = obj;
             }
-            catch (ResetException) { throw; }
-            catch (Exception error) { Clear(); JournalBootstrap.ReportOnce("Enchanted object sparkles", error); }
+            if (active.Count == 0) { Clear(); return; }
+            List<ulong> ids = new List<ulong>(active.Keys);
+            ids.Sort();
+            long now = SimClock.CurrentTicks;
+            if (ids.Count <= MaxObjects) offset = 0;
+            else if (now >= nextRotation)
+            {
+                if (nextRotation != 0L) offset = (offset + MaxObjects) % ids.Count;
+                nextRotation = now + SimClock.ConvertToTicks(2f, TimeUnit.Minutes);
+            }
+            Dictionary<ulong, GameObject> wanted = new Dictionary<ulong, GameObject>();
+            for (int i = 0; i < Math.Min(ids.Count, MaxObjects); i++)
+            {
+                ulong id = ids[(offset + i) % ids.Count];
+                wanted[id] = active[id];
+            }
+            foreach (ulong id in new List<ulong>(effects.Keys))
+                if (!wanted.ContainsKey(id)) Remove(id);
+            foreach (KeyValuePair<ulong, GameObject> entry in wanted)
+            {
+                GameObject obj = entry.Value;
+                EdgeEffects pair;
+                if (effects.TryGetValue(entry.Key, out pair))
+                {
+                    if (pair.Position.IsSimilarTo(obj.Position) && pair.Forward.IsSimilarTo(obj.ForwardVector)) continue;
+                    Position(pair, obj);
+                }
+                else Add(entry.Key, obj);
+            }
         }
 
         private static void Position(EdgeEffects pair, GameObject obj)
@@ -1591,14 +1557,7 @@ namespace Arcana
         {
             lotId = 0UL; offset = 0; nextRotation = 0L;
             if (effects.Count == 0) return;
-            ResetException reset = null;
-            foreach (ulong id in new List<ulong>(effects.Keys))
-            {
-                try { Remove(id); }
-                catch (ResetException error) { reset = error; }
-                catch (Exception error) { JournalBootstrap.ReportOnce("Enchanted sparkle cleanup", error); }
-            }
-            if (reset != null) throw reset;
+            foreach (ulong id in new List<ulong>(effects.Keys)) Remove(id);
         }
     }
 }

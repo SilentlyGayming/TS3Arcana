@@ -44,8 +44,7 @@ namespace Arcana
             Buff.BuffData data = Data(guid, name, description, mood, hours, romance);
             Buff buff = targeted ? new UnrequitedWishBuff(data) : guid == BorrowedJoy ? (Buff)new BorrowedWishJoyBuff(data)
                 : guid == GoneWrong ? (Buff)new WishGoneWrongBuff(data) : new Buff(data);
-            BuffManager.BuffDictionary.Add((ulong)guid, buff.CreateBuffInstance());
-            BuffManager.sBuffEnumValues.AddNewEnumValue(name, guid);
+            OccultMoodlets.Add(guid, buff, name);
         }
 
         private static void RegisterHappinessCover()
@@ -53,13 +52,9 @@ namespace Arcana
             if (BuffManager.BuffDictionary.ContainsKey((ulong)ConcealedHappiness)) return;
             BuffInstance donor;
             if (!BuffManager.BuffDictionary.TryGetValue((ulong)BuffNames.WishHappiness, out donor)) return;
-            FieldInfo info = typeof(Buff).GetField("mInfo", BindingFlags.Instance | BindingFlags.NonPublic);
-            Buff.BuffData original = info == null ? null : info.GetValue(donor.mBuff) as Buff.BuffData;
-            Buff.BuffData data = original != null ? NativeReflection.Clone(original)
-                : Data(ConcealedHappiness, "WishHappiness", "WishHappinessDescription", donor.EffectValue, -1f / 60f, false);
+            Buff.BuffData data = NativeReflection.Clone(OccultMoodlets.Info(donor.mBuff));
             data.mBuffGuid = ConcealedHappiness;
-            BuffManager.BuffDictionary.Add((ulong)ConcealedHappiness, new Buff(data).CreateBuffInstance());
-            BuffManager.sBuffEnumValues.AddNewEnumValue("ArcanaWishConcealedHappiness", ConcealedHappiness);
+            OccultMoodlets.Add(ConcealedHappiness, new Buff(data), "ArcanaWishConcealedHappiness");
         }
 
         internal static Buff.BuffData GoneWrongData(bool romance)
@@ -370,7 +365,6 @@ namespace Arcana
         private delegate bool AddBuff(BuffInstance buff, BuffNames guid, int mood, float timeout, bool paused,
             MoodAxis axis, Origin origin, bool considerDelay, bool travelReaddition);
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        internal static readonly FieldInfo Info = typeof(Buff).GetField("mInfo", PrivateInstance);
         private static readonly MethodInfo NativeAdd = typeof(BuffManager).GetMethod("AddBuff", PrivateInstance, null,
             new Type[] { typeof(BuffInstance), typeof(BuffNames), typeof(int), typeof(float), typeof(bool),
                 typeof(MoodAxis), typeof(Origin), typeof(bool), typeof(bool) }, null);
@@ -382,11 +376,7 @@ namespace Arcana
 
         internal static bool Add(Sim sim, BuffNames guid, float minutes, Origin origin)
         {
-            BuffInstance native;
-            if (!BuffManager.BuffDictionary.TryGetValue((ulong)guid, out native))
-                throw new InvalidOperationException("Native moodlet is not registered: " + guid);
-            if (Info == null || NativeAdd == null) throw new InvalidOperationException("Missing native luck moodlet API.");
-            BuffInstance plain = new Buff((Buff.BuffData)Info.GetValue(native.mBuff)).CreateBuffInstance();
+            BuffInstance plain = new Buff(OccultMoodlets.Info(BuffManager.BuffDictionary[(ulong)guid].mBuff)).CreateBuffInstance();
             AddBuff add = (AddBuff)NativeWeatherCalls.Bind(typeof(AddBuff), sim.BuffManager, NativeAdd);
             if (!add(plain, guid, int.MaxValue, minutes, false, MoodAxis.None, origin, false, false)) return false;
             sim.BuffManager.RemoveElement(guid == BuffNames.FeelingLucky ? BuffNames.FeelingUnlucky : BuffNames.FeelingLucky);

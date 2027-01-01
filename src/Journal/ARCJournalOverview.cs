@@ -1048,18 +1048,7 @@ namespace Arcana
             foreach (JournalAttribute attribute in context.Occult.Attributes)
             {
                 OverviewRow row = null;
-                try
-                {
-                    row = attribute.Read(context);
-                }
-                catch (ResetException)
-                {
-                    throw;
-                }
-                catch (Exception error)
-                {
-                    JournalBootstrap.ReportOnce("Reading " + attribute.LabelKey, error);
-                }
+                row = attribute.Read(context);
                 if (row == null && attribute.Required)
                 {
                     row = new OverviewRow(context.PowerIcon, JournalText.Get(attribute.LabelKey), "", JournalText.Get("Arcana.Common.UnavailableValue"));
